@@ -12,6 +12,9 @@ import { getBusinessConfig } from './business-config/config.service';
 import { getConfig } from '../config';
 import logger from '../logger';
 import { DEFAULT_CATEGORY } from './llms/utils';
+import { configureGoogleApiHttp } from './google-api-http';
+
+configureGoogleApiHttp();
 
 let sheetsClient: sheets_v4.Sheets | null = null;
 
@@ -86,6 +89,113 @@ async function withSheetsRetry<T>(fn: () => Promise<T>, label: string): Promise<
       logger.warn(
         { attempt, maxAttempts, delayMs, label, error },
         'Transient Sheets API error, retrying'
+      );
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+
+  throw lastError;
+}
+
+function extractRowNumberFromUpdatedRange(
+  updatedRange: string | null | undefined
+): number | undefined {
+  if (!updatedRange) {
+    return undefined;
+  }
+
+  const match = updatedRange.match(/(\d+)$/);
+  if (!match) {
+    return undefined;
+  }
+
+  return parseInt(match[1], 10);
+}
+
+/**
+ * Search a single column (bottom-up) for an exact cell value; returns 1-based row number.
+ */
+async function findRowByColumnValue(
+  sheetId: string,
+  columnRange: string,
+  searchValue: string,
+  label: string
+): Promise<number | undefined> {
+  const sheets = getSheets();
+  const result = await withSheetsRetry(
+    () =>
+      sheets.spreadsheets.values.get({
+        spreadsheetId: sheetId,
+        range: columnRange,
+      }),
+    label
+  );
+
+  const values = result.data.values ?? [];
+  for (let i = values.length - 1; i >= 0; i--) {
+    const cell = values[i]?.[0];
+    if (cell === searchValue) {
+      return i + 1;
+    }
+  }
+
+  return undefined;
+}
+
+async function safeFindExistingRow(
+  findFn: () => Promise<number | undefined>,
+  label: string
+): Promise<number | undefined> {
+  try {
+    return await findFn();
+  } catch (error) {
+    if (isTransientSheetsError(error)) {
+      logger.warn({ label, error }, 'Idempotency check failed with transient error');
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Retry append on transient errors, but verify the row was not already written first.
+ * Prevents duplicate rows when the server applies the append but the client sees Premature close.
+ */
+async function withIdempotentAppendRetry(
+  appendFn: () => Promise<{ data: { updates?: { updatedRange?: string | null } } }>,
+  findExistingRow: () => Promise<number | undefined>,
+  label: string
+): Promise<number | undefined> {
+  const maxAttempts = 5;
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const response = await appendFn();
+      return extractRowNumberFromUpdatedRange(response.data.updates?.updatedRange);
+    } catch (error) {
+      lastError = error;
+      if (!isTransientSheetsError(error)) {
+        throw error;
+      }
+
+      const existingRow = await safeFindExistingRow(findExistingRow, label);
+      if (existingRow !== undefined) {
+        logger.warn(
+          { attempt, label, existingRow },
+          'Append succeeded on server despite client error; skipping retry'
+        );
+        return existingRow;
+      }
+
+      if (attempt === maxAttempts) {
+        throw error;
+      }
+
+      const delayMs = Math.min(1000 * 2 ** (attempt - 1), 8000);
+      logger.warn(
+        { attempt, maxAttempts, delayMs, label, error },
+        'Transient Sheets append error, retrying'
       );
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
@@ -279,10 +389,13 @@ async function readInvoicesTabHeaders(
 }
 
 /**
- * Check whether the Invoices tab exists via spreadsheet metadata (not values.get).
- * More reliable than inferring from values.get parse errors when the API flakes.
+ * Check whether a tab exists via spreadsheet metadata (not values.get).
  */
-async function invoicesTabExists(sheetId: string): Promise<boolean> {
+async function spreadsheetHasTab(
+  sheetId: string,
+  tabTitle: string,
+  retryLabel: string
+): Promise<boolean> {
   const sheets = getSheets();
   const result = await withSheetsRetry(
     () =>
@@ -290,10 +403,46 @@ async function invoicesTabExists(sheetId: string): Promise<boolean> {
         spreadsheetId: sheetId,
         fields: 'sheets.properties.title',
       }),
-    'ensureInvoicesTab:metadata'
+    retryLabel
   );
 
-  return result.data.sheets?.some((sheet) => sheet.properties?.title === 'Invoices') ?? false;
+  return result.data.sheets?.some((sheet) => sheet.properties?.title === tabTitle) ?? false;
+}
+
+async function invoicesTabExists(sheetId: string): Promise<boolean> {
+  return spreadsheetHasTab(sheetId, 'Invoices', 'ensureInvoicesTab:metadata');
+}
+
+async function generatedInvoicesTabExists(sheetId: string): Promise<boolean> {
+  return spreadsheetHasTab(sheetId, 'Generated Invoices', 'ensureGeneratedInvoicesTab:metadata');
+}
+
+/**
+ * If values.get and metadata checks both fail (API flake), skip header sync and proceed to append.
+ */
+async function skipHeaderSyncIfTabLikelyExists(
+  sheetId: string,
+  tabTitle: string,
+  retryLabel: string,
+  valuesGetError: unknown
+): Promise<boolean> {
+  try {
+    if (await spreadsheetHasTab(sheetId, tabTitle, retryLabel)) {
+      logger.warn(
+        { sheetId, error: valuesGetError },
+        'values.get failed but tab exists (metadata check), skipping header sync'
+      );
+      return true;
+    }
+  } catch (metadataError) {
+    logger.warn(
+      { sheetId, error: valuesGetError, metadataError },
+      'values.get and metadata check failed, skipping header sync'
+    );
+    return true;
+  }
+
+  return false;
 }
 
 async function applyInvoicesTabHeaders(
@@ -372,11 +521,14 @@ async function ensureInvoicesTab(sheetId: string): Promise<void> {
       return;
     }
 
-    if (await invoicesTabExists(sheetId)) {
-      logger.warn(
-        { sheetId, error },
-        'values.get failed but Invoices tab exists (metadata check), skipping header sync'
-      );
+    if (
+      await skipHeaderSyncIfTabLikelyExists(
+        sheetId,
+        'Invoices',
+        'ensureInvoicesTab:metadata',
+        error
+      )
+    ) {
       return;
     }
 
@@ -456,7 +608,7 @@ export async function appendRow(chatId: number, row: SheetRow): Promise<number |
     'Appending row to Google Sheet'
   );
 
-  const response = await withSheetsRetry(
+  const rowNumber = await withIdempotentAppendRetry(
     () =>
       sheets.spreadsheets.values.append({
         spreadsheetId: sheetId,
@@ -467,21 +619,13 @@ export async function appendRow(chatId: number, row: SheetRow): Promise<number |
           values,
         },
       }),
+    () => findRowByColumnValue(sheetId, 'Invoices!J:J', row.drive_link, 'appendRow:verify'),
     'appendRow'
   );
 
   logger.info('Row appended to Google Sheets');
 
-  // Try to extract row number from updated range
-  const updatedRange = response.data.updates?.updatedRange;
-  if (updatedRange) {
-    const match = updatedRange.match(/(\d+)$/);
-    if (match) {
-      return parseInt(match[1], 10);
-    }
-  }
-
-  return undefined;
+  return rowNumber;
 }
 
 /**
@@ -574,7 +718,7 @@ export async function updateRow(
 const GENERATED_INVOICES_TAB = 'Generated Invoices';
 
 /**
- * Column headers for the Generated Invoices sheet (13 columns)
+ * Column headers for the Generated Invoices sheet (14 columns)
  */
 export const GENERATED_INVOICES_HEADERS = [
   'Invoice #',
@@ -588,90 +732,158 @@ export const GENERATED_INVOICES_HEADERS = [
   'Generated By',
   'Generated At',
   'PDF Link',
-  // New columns (L-M) - appended at end for backward compatibility
+  // New columns (L-N) - appended at end for backward compatibility
   'Currency',
   'Related Invoice',
+  'Input Method',
 ];
 
 /**
  * Ensure Generated Invoices tab exists with headers
  */
-async function ensureGeneratedInvoicesTab(sheetId: string): Promise<void> {
+async function createGeneratedInvoicesTab(sheetId: string): Promise<void> {
   const sheets = getSheets();
 
-  try {
-    // Check if tab exists by trying to read from it
-    const response = await sheets.spreadsheets.values.get({
-      spreadsheetId: sheetId,
-      range: `'${GENERATED_INVOICES_TAB}'!A1:M1`, // 13 columns (A-M)
-    });
+  logger.info({ sheetId }, 'Creating Generated Invoices tab');
 
-    if (
-      response.data.values &&
-      response.data.values.length > 0 &&
-      response.data.values[0].length > 0
-    ) {
-      // Tab and headers exist - check if we need to add new columns
-      const existingHeaders = response.data.values[0];
-      if (existingHeaders.length < GENERATED_INVOICES_HEADERS.length) {
-        // Headers exist but missing new columns - update them
-        logger.info('Updating Generated Invoices headers to include new columns');
-        await sheets.spreadsheets.values.update({
+  await withSheetsRetry(
+    () =>
+      sheets.spreadsheets.batchUpdate({
+        spreadsheetId: sheetId,
+        requestBody: {
+          requests: [
+            {
+              addSheet: {
+                properties: {
+                  title: GENERATED_INVOICES_TAB,
+                },
+              },
+            },
+          ],
+        },
+      }),
+    'ensureGeneratedInvoicesTab:create'
+  );
+
+  await withSheetsRetry(
+    () =>
+      sheets.spreadsheets.values.update({
+        spreadsheetId: sheetId,
+        range: `'${GENERATED_INVOICES_TAB}'!A1:N1`,
+        valueInputOption: 'RAW',
+        requestBody: {
+          values: [GENERATED_INVOICES_HEADERS],
+        },
+      }),
+    'ensureGeneratedInvoicesTab:headers'
+  );
+
+  logger.info('Generated Invoices tab created with headers');
+}
+
+async function readGeneratedInvoicesTabHeaders(
+  sheetId: string
+): Promise<sheets_v4.Schema$ValueRange | undefined> {
+  const sheets = getSheets();
+  const result = await withSheetsRetry(
+    () =>
+      sheets.spreadsheets.values.get({
+        spreadsheetId: sheetId,
+        range: `'${GENERATED_INVOICES_TAB}'!A1:N1`,
+      }),
+    'ensureGeneratedInvoicesTab:get'
+  );
+  return result.data;
+}
+
+async function applyGeneratedInvoicesTabHeaders(
+  sheetId: string,
+  response: sheets_v4.Schema$ValueRange | undefined
+): Promise<void> {
+  const sheets = getSheets();
+
+  if (response?.values && response.values.length > 0 && response.values[0].length > 0) {
+    const existingHeaders = response.values[0];
+    if (existingHeaders.length >= GENERATED_INVOICES_HEADERS.length) {
+      return;
+    }
+
+    logger.info('Updating Generated Invoices headers to include new columns');
+    await withSheetsRetry(
+      () =>
+        sheets.spreadsheets.values.update({
           spreadsheetId: sheetId,
-          range: `'${GENERATED_INVOICES_TAB}'!A1:M1`,
+          range: `'${GENERATED_INVOICES_TAB}'!A1:N1`,
           valueInputOption: 'RAW',
           requestBody: {
             values: [GENERATED_INVOICES_HEADERS],
           },
-        });
-        logger.info('Generated Invoices tab headers updated with new columns');
-      }
+        }),
+      'ensureGeneratedInvoicesTab:updateHeaders'
+    );
+    logger.info('Generated Invoices tab headers updated with new columns');
+    return;
+  }
+
+  await withSheetsRetry(
+    () =>
+      sheets.spreadsheets.values.update({
+        spreadsheetId: sheetId,
+        range: `'${GENERATED_INVOICES_TAB}'!A1:N1`,
+        valueInputOption: 'RAW',
+        requestBody: {
+          values: [GENERATED_INVOICES_HEADERS],
+        },
+      }),
+    'ensureGeneratedInvoicesTab:addHeaders'
+  );
+
+  logger.info('Generated Invoices tab headers added');
+}
+
+async function ensureGeneratedInvoicesTab(sheetId: string): Promise<void> {
+  let response: sheets_v4.Schema$ValueRange | undefined;
+  try {
+    response = await readGeneratedInvoicesTabHeaders(sheetId);
+  } catch (error) {
+    if (isMissingTabError(error)) {
+      await createGeneratedInvoicesTab(sheetId);
       return;
     }
 
-    // Tab exists but no headers - add them
-    await sheets.spreadsheets.values.update({
-      spreadsheetId: sheetId,
-      range: `'${GENERATED_INVOICES_TAB}'!A1:M1`, // 13 columns (A-M)
-      valueInputOption: 'RAW',
-      requestBody: {
-        values: [GENERATED_INVOICES_HEADERS],
-      },
-    });
+    if (
+      await skipHeaderSyncIfTabLikelyExists(
+        sheetId,
+        GENERATED_INVOICES_TAB,
+        'ensureGeneratedInvoicesTab:metadata',
+        error
+      )
+    ) {
+      return;
+    }
 
-    logger.info('Generated Invoices tab headers added');
-  } catch (error) {
-    // Tab doesn't exist - create it
-    logger.info('Creating Generated Invoices tab');
+    logger.warn(
+      { sheetId, error },
+      'values.get failed after retries, attempting Generated Invoices tab creation'
+    );
 
-    // Get spreadsheet to add a new sheet
-    await sheets.spreadsheets.batchUpdate({
-      spreadsheetId: sheetId,
-      requestBody: {
-        requests: [
-          {
-            addSheet: {
-              properties: {
-                title: GENERATED_INVOICES_TAB,
-              },
-            },
-          },
-        ],
-      },
-    });
-
-    // Add headers to new tab
-    await sheets.spreadsheets.values.update({
-      spreadsheetId: sheetId,
-      range: `'${GENERATED_INVOICES_TAB}'!A1:M1`, // 13 columns (A-M)
-      valueInputOption: 'RAW',
-      requestBody: {
-        values: [GENERATED_INVOICES_HEADERS],
-      },
-    });
-
-    logger.info('Generated Invoices tab created with headers');
+    try {
+      await createGeneratedInvoicesTab(sheetId);
+      return;
+    } catch (createError) {
+      if (!isSheetAlreadyExistsError(createError)) {
+        throw createError;
+      }
+      if (await generatedInvoicesTabExists(sheetId)) {
+        logger.info({ sheetId }, 'Generated Invoices tab exists after create conflict, proceeding');
+        return;
+      }
+      logger.info({ sheetId }, 'Generated Invoices tab already exists, re-reading headers');
+      response = await readGeneratedInvoicesTabHeaders(sheetId);
+    }
   }
+
+  await applyGeneratedInvoicesTabHeaders(sheetId, response);
 }
 
 /**
@@ -717,6 +929,7 @@ export async function appendGeneratedInvoiceRow(
       // New columns (L-M) - appended at end for backward compatibility
       row.currency,
       row.related_invoice,
+      row.input_method,
     ],
   ];
 
@@ -725,26 +938,28 @@ export async function appendGeneratedInvoiceRow(
     'Appending row to customer Generated Invoices tab'
   );
 
-  const response = await sheets.spreadsheets.values.append({
-    spreadsheetId: resolvedSheetId,
-    range: `'${GENERATED_INVOICES_TAB}'!A:M`, // Columns A through M (13 columns)
-    valueInputOption: 'USER_ENTERED',
-    insertDataOption: 'INSERT_ROWS',
-    requestBody: {
-      values,
-    },
-  });
+  const rowNumber = await withIdempotentAppendRetry(
+    () =>
+      sheets.spreadsheets.values.append({
+        spreadsheetId: resolvedSheetId,
+        range: `'${GENERATED_INVOICES_TAB}'!A:N`, // Columns A through N (14 columns)
+        valueInputOption: 'USER_ENTERED',
+        insertDataOption: 'INSERT_ROWS',
+        requestBody: {
+          values,
+        },
+      }),
+    () =>
+      findRowByColumnValue(
+        resolvedSheetId,
+        `'${GENERATED_INVOICES_TAB}'!A:A`,
+        row.invoice_number,
+        'appendGeneratedInvoiceRow:verify'
+      ),
+    'appendGeneratedInvoiceRow'
+  );
 
   logger.info('Row appended to Generated Invoices tab');
 
-  // Try to extract row number from updated range
-  const updatedRange = response.data.updates?.updatedRange;
-  if (updatedRange) {
-    const match = updatedRange.match(/(\d+)$/);
-    if (match) {
-      return parseInt(match[1], 10);
-    }
-  }
-
-  return undefined;
+  return rowNumber;
 }

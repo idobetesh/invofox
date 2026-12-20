@@ -22,6 +22,136 @@ export let storagePageToken = null;
 let storageSortColumn = 'created'; // default sort
 let storageSortDirection = 'desc'; // newest first
 let currentStorageObjects = [];
+const storageObjectByPath = new Map();
+
+const HOVER_PREVIEW_SHOW_MS = 350;
+const HOVER_PREVIEW_HIDE_MS = 200;
+let hoverPreviewShowTimer = null;
+let hoverPreviewHideTimer = null;
+let storageHoverPreviewEl = null;
+
+/** GCS lists in name order, 100 keys per API page — load enough pages so Created sort is meaningful */
+const STORAGE_LIST_PAGE_SIZE = 100;
+const STORAGE_MAX_LIST_PAGES = 100;
+
+function isPreviewableContentType(contentType) {
+  if (!contentType) return false;
+  return contentType.startsWith('image/') || contentType === 'application/pdf';
+}
+
+function getStorageHoverPreviewEl() {
+  if (storageHoverPreviewEl) return storageHoverPreviewEl;
+
+  storageHoverPreviewEl = document.createElement('div');
+  storageHoverPreviewEl.id = 'storage-hover-preview';
+  storageHoverPreviewEl.className = 'storage-hover-preview';
+  storageHoverPreviewEl.hidden = true;
+  storageHoverPreviewEl.innerHTML = `
+    <div class="storage-hover-preview-header"></div>
+    <div class="storage-hover-preview-body"></div>
+  `;
+
+  storageHoverPreviewEl.addEventListener('mouseenter', () => {
+    clearTimeout(hoverPreviewHideTimer);
+  });
+  storageHoverPreviewEl.addEventListener('mouseleave', () => {
+    scheduleHideStorageHoverPreview();
+  });
+
+  document.body.appendChild(storageHoverPreviewEl);
+  return storageHoverPreviewEl;
+}
+
+function positionStorageHoverPreview(anchor) {
+  const popover = getStorageHoverPreviewEl();
+  popover.hidden = false;
+  popover.style.visibility = 'hidden';
+  popover.style.left = '0';
+  popover.style.top = '0';
+
+  const margin = 12;
+  const rect = anchor.getBoundingClientRect();
+  const popoverWidth = popover.offsetWidth;
+  const popoverHeight = popover.offsetHeight;
+
+  let left = rect.right + margin;
+  if (left + popoverWidth > window.innerWidth - margin) {
+    left = rect.left - popoverWidth - margin;
+  }
+  if (left < margin) {
+    left = Math.min(margin, window.innerWidth - popoverWidth - margin);
+  }
+
+  let top = rect.top;
+  if (top + popoverHeight > window.innerHeight - margin) {
+    top = window.innerHeight - popoverHeight - margin;
+  }
+  if (top < margin) top = margin;
+
+  popover.style.left = `${left}px`;
+  popover.style.top = `${top}px`;
+  popover.style.visibility = '';
+}
+
+function hideStorageHoverPreview() {
+  clearTimeout(hoverPreviewShowTimer);
+  clearTimeout(hoverPreviewHideTimer);
+  if (storageHoverPreviewEl) {
+    storageHoverPreviewEl.hidden = true;
+    storageHoverPreviewEl.querySelector('.storage-hover-preview-body').replaceChildren();
+  }
+}
+
+function scheduleHideStorageHoverPreview() {
+  clearTimeout(hoverPreviewHideTimer);
+  hoverPreviewHideTimer = setTimeout(hideStorageHoverPreview, HOVER_PREVIEW_HIDE_MS);
+}
+
+function showStorageHoverPreview(anchor, obj) {
+  if (!obj?.publicUrl || !isPreviewableContentType(obj.contentType)) return;
+
+  const popover = getStorageHoverPreviewEl();
+  const header = popover.querySelector('.storage-hover-preview-header');
+  const body = popover.querySelector('.storage-hover-preview-body');
+
+  const fileName = obj.name.split('/').pop() || obj.name;
+  header.textContent = fileName;
+  body.replaceChildren();
+
+  if (obj.contentType.startsWith('image/')) {
+    const img = document.createElement('img');
+    img.src = obj.publicUrl;
+    img.alt = 'Document preview';
+    img.loading = 'lazy';
+    body.appendChild(img);
+  } else if (obj.contentType === 'application/pdf') {
+    const iframe = document.createElement('iframe');
+    iframe.src = obj.publicUrl;
+    iframe.title = 'PDF preview';
+    body.appendChild(iframe);
+  }
+
+  positionStorageHoverPreview(anchor);
+  popover.hidden = false;
+}
+
+function attachStorageNameHoverPreview(nameEl, objectPath) {
+  nameEl.addEventListener('mouseenter', () => {
+    const obj = storageObjectByPath.get(objectPath);
+    if (!obj || !isPreviewableContentType(obj.contentType)) return;
+
+    clearTimeout(hoverPreviewHideTimer);
+    clearTimeout(hoverPreviewShowTimer);
+    hoverPreviewShowTimer = setTimeout(() => {
+      showStorageHoverPreview(nameEl, obj);
+    }, HOVER_PREVIEW_SHOW_MS);
+  });
+
+  nameEl.addEventListener('mouseleave', () => {
+    clearTimeout(hoverPreviewShowTimer);
+    scheduleHideStorageHoverPreview();
+  });
+}
 
 /**
  * Load Cloud Storage buckets
@@ -45,9 +175,71 @@ export async function loadBuckets() {
 }
 
 /**
- * Load objects from a bucket (newest by create date first).
+ * Fetch all list pages for a bucket/prefix (GCS has no "sort by created" API).
+ */
+async function fetchAllStorageObjectPages(bucketName, prefix) {
+  const objects = [];
+  let pageToken = null;
+  let truncated = false;
+
+  for (let page = 0; page < STORAGE_MAX_LIST_PAGES; page++) {
+    let url = `${API_BASE}/storage/buckets/${encodeURIComponent(bucketName)}/objects?maxResults=${STORAGE_LIST_PAGE_SIZE}`;
+    if (prefix) {
+      url += `&prefix=${encodeURIComponent(prefix)}`;
+    }
+    if (pageToken) {
+      url += `&pageToken=${encodeURIComponent(pageToken)}`;
+    }
+
+    const response = await fetch(url, getAuthHeaders());
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({ error: response.statusText }));
+      throw new Error(errorData.error || `HTTP ${response.status}: ${response.statusText}`);
+    }
+
+    const data = await response.json();
+    if (!data || !Array.isArray(data.objects)) {
+      throw new Error('Invalid response format: objects array not found');
+    }
+
+    objects.push(...data.objects);
+    pageToken = data.nextPageToken || null;
+    if (!pageToken) {
+      break;
+    }
+    if (page === STORAGE_MAX_LIST_PAGES - 1) {
+      truncated = true;
+    }
+  }
+
+  return { objects, truncated };
+}
+
+function updateStorageListHint({ count, truncated, prefix }) {
+  const el = document.getElementById('storage-list-hint');
+  if (!el) {
+    return;
+  }
+  if (count === 0) {
+    el.hidden = true;
+    el.textContent = '';
+    return;
+  }
+
+  el.hidden = false;
+  let text = `Loaded ${count} object${count === 1 ? '' : 's'}`;
+  text += prefix.trim() ? ' for this prefix' : ' from this bucket';
+  text += '. “Created” sort applies to this loaded set only.';
+  if (truncated) {
+    text += ` Showing first ${STORAGE_MAX_LIST_PAGES * STORAGE_LIST_PAGE_SIZE} — use a narrower prefix.`;
+  }
+  el.textContent = text;
+}
+
+/**
+ * Load objects from a bucket (fetches all list pages, then sort by Created in the table).
  * @param {object} options
- * @param {boolean} options.reset - When true, reload from the first page
+ * @param {boolean} options.reset - When true, clear selection and default sort to Created ↓
  */
 export async function loadBucketObjects({ reset = true } = {}) {
   const bucketName = document.getElementById('bucket-select').value;
@@ -66,31 +258,18 @@ export async function loadBucketObjects({ reset = true } = {}) {
     storageSortDirection = 'desc';
   }
 
-  const prefix = document.getElementById('prefix-filter').value;
+  const prefix = document.getElementById('prefix-filter').value.trim();
 
   showLoading();
   try {
-    let url = `${API_BASE}/storage/buckets/${bucketName}/objects?maxResults=100`;
-    if (prefix) url += `&prefix=${encodeURIComponent(prefix)}`;
-    if (storagePageToken) url += `&pageToken=${encodeURIComponent(storagePageToken)}`;
+    const { objects, truncated } = await fetchAllStorageObjectPages(bucketName, prefix);
 
-    const response = await fetch(url, getAuthHeaders());
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({ error: response.statusText }));
-      throw new Error(errorData.error || `HTTP ${response.status}: ${response.statusText}`);
-    }
-
-    const data = await response.json();
-
-    if (!data || !Array.isArray(data.objects)) {
-      throw new Error('Invalid response format: objects array not found');
-    }
-
-    currentStorageObjects = data.objects;
+    currentStorageObjects = objects;
+    hideStorageHoverPreview();
     displayStorageObjects(currentStorageObjects);
-    storagePageToken = data.nextPageToken || null;
-    updateStoragePagination(data.hasMore || false);
+    storagePageToken = null;
+    updateStoragePagination(false);
+    updateStorageListHint({ count: objects.length, truncated, prefix });
 
     document.getElementById('refresh-bucket-btn').style.display = 'inline-block';
   } catch (error) {
@@ -125,6 +304,7 @@ function sortStorageObjects(objects) {
  */
 export function displayStorageObjects(objects) {
   const container = document.getElementById('objects-container');
+  hideStorageHoverPreview();
 
   if (objects.length === 0) {
     container.innerHTML = `
@@ -139,6 +319,8 @@ export function displayStorageObjects(objects) {
   }
 
   const sorted = sortStorageObjects(objects);
+  storageObjectByPath.clear();
+  sorted.forEach((obj) => storageObjectByPath.set(obj.name, obj));
 
   const sortIndicator = (col) => {
     if (storageSortColumn !== col) return ' <span style="color:#475569;font-size:11px;">⇅</span>';
@@ -170,11 +352,16 @@ export function displayStorageObjects(objects) {
     const size = formatBytes(obj.size);
     const created = formatDate(obj.timeCreated);
 
+    const previewable = isPreviewableContentType(obj.contentType);
+    const nameClasses = previewable
+      ? 'storage-object-name storage-object-name--previewable'
+      : 'storage-object-name';
+
     row.innerHTML = `
       <td class="checkbox-cell">
         <input type="checkbox" class="obj-checkbox" data-path="${obj.name}">
       </td>
-      <td><code>${obj.name}</code></td>
+      <td class="storage-name-cell"><code class="${nameClasses}" title="${previewable ? 'Hover to preview' : ''}">${obj.name}</code></td>
       <td>${size}</td>
       <td>${obj.contentType || '-'}</td>
       <td>${created}</td>
@@ -196,6 +383,11 @@ export function displayStorageObjects(objects) {
       </td>
     `;
     tbody.appendChild(row);
+
+    if (previewable) {
+      const nameEl = row.querySelector('.storage-object-name');
+      attachStorageNameHoverPreview(nameEl, obj.name);
+    }
   });
 
   container.innerHTML = '';
@@ -381,6 +573,90 @@ export function deleteStorageObject(bucketName, objectPath) {
       requireTyping: 'delete',
     }
   );
+}
+
+function extractDownloadFilename(contentDisposition, fallback) {
+  if (contentDisposition) {
+    const match = contentDisposition.match(/filename="?([^";]+)"?/i);
+    if (match?.[1]) {
+      return match[1];
+    }
+  }
+  return fallback;
+}
+
+function triggerBrowserDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+/**
+ * Download selected Storage objects (single file or zip).
+ */
+export async function downloadSelectedStorage() {
+  if (selectedStorageObjects.size === 0) {
+    showError('No objects selected');
+    return;
+  }
+
+  if (!currentBucket) {
+    showError('Please select a bucket');
+    return;
+  }
+
+  const objectPaths = Array.from(selectedStorageObjects);
+  const count = objectPaths.length;
+  const fallbackName =
+    count === 1
+      ? objectPaths[0].split('/').pop() || 'download'
+      : `${currentBucket}_${count}_objects.zip`;
+
+  showLoading();
+  try {
+    const response = await fetch(
+      `${API_BASE}/storage/buckets/${encodeURIComponent(currentBucket)}/download-multiple`,
+      {
+        method: 'POST',
+        headers: { ...getAuthHeaders().headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ objectPaths }),
+      }
+    );
+
+    if (!response.ok) {
+      let message = `HTTP ${response.status}`;
+      try {
+        const data = await response.json();
+        if (data?.error) message = data.error;
+        if (data?.message) message = `${data.error || message}: ${data.message}`;
+      } catch {
+        /* not JSON */
+      }
+      throw new Error(message);
+    }
+
+    const blob = await response.blob();
+    const filename = extractDownloadFilename(
+      response.headers.get('Content-Disposition'),
+      fallbackName
+    );
+    triggerBrowserDownload(blob, filename);
+
+    const summary =
+      count === 1
+        ? `Downloaded ${filename}`
+        : `Downloaded ${count} objects as ${filename}`;
+    showSuccess(summary);
+  } catch (error) {
+    showError('Failed to download objects: ' + error.message);
+  } finally {
+    hideLoading();
+  }
 }
 
 /**

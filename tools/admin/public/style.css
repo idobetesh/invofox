@@ -34,6 +34,7 @@
   --radius-lg: 12px;
   --transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   --overlay-bg: rgba(0, 0, 0, 0.6);
+  --loading-overlay-bg: rgba(15, 23, 42, 0.96);
 }
 
 /* Light Theme */
@@ -63,6 +64,7 @@ html[data-theme="light"] {
   --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
   --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
   --overlay-bg: rgba(0, 0, 0, 0.35);
+  --loading-overlay-bg: rgba(248, 250, 252, 0.96);
 }
 
 /* Light mode: hardcoded value overrides */
@@ -1121,6 +1123,59 @@ code {
   box-shadow: var(--shadow-lg);
 }
 
+/* Storage table — hover preview on object name */
+.storage-object-name--previewable {
+  cursor: zoom-in;
+  border-bottom: 1px dashed var(--primary-light);
+}
+
+.storage-hover-preview {
+  position: fixed;
+  z-index: 10000;
+  width: min(420px, calc(100vw - 24px));
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.storage-hover-preview-header {
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.storage-hover-preview-body {
+  padding: 8px;
+  background: var(--bg-secondary);
+  line-height: 0;
+}
+
+.storage-hover-preview-body img {
+  display: block;
+  max-width: 100%;
+  max-height: 480px;
+  margin: 0 auto;
+  border-radius: calc(var(--radius) - 2px);
+  object-fit: contain;
+}
+
+.storage-hover-preview-body iframe {
+  display: block;
+  width: 100%;
+  height: 480px;
+  border: none;
+  border-radius: calc(var(--radius) - 2px);
+  background: #fff;
+}
+
 .object-link {
   display: inline-flex;
   align-items: center;
@@ -1282,7 +1337,7 @@ code {
   left: 0;
   width: 100%;
   height: 100%;
-  background: rgba(15, 23, 42, 0.95);
+  background: var(--loading-overlay-bg);
   backdrop-filter: blur(4px);
   z-index: 4000;
   display: flex;

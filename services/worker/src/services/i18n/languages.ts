@@ -112,6 +112,8 @@ You're ready to go! Try these commands:
       created: '✅ {type} number {number} created successfully!',
       error: '❌ Error creating document!',
       errorDetails: '⚠️ Could not create document.\n\nPlease try again with /new',
+      errorTransientRetry:
+        '⚠️ Temporary error — nothing was saved.\n\nTap **Try again** below to retry.',
       cancelled: '❌ Document creation cancelled.',
       errorRetry: 'Error. Try again.',
       noAccess:
@@ -152,7 +154,7 @@ You're ready to go! Try these commands:
 
     nl: {
       awaitingIntent:
-        '🎙️ Natural-language document creation\n\nDescribe the document in voice or text.\nExample: "Create an invoice-receipt for Moshe for a book, 300 ILS"',
+        '<b><i>New document 📄</i></b>\n\nYou can:\n• Send a voice message describing the document\n• Type a free-form request, for example: "<code>Invoice-receipt for Moshe, book, 300 ILS</code>"\n• Choose a document type below and send: <code>customer name, amount, description</code>',
       parsing: '⏳ Analyzing your request...',
       parseError: '❌ Could not understand the request. Try again with clearer details.',
       emptyInput: '❌ Please send a voice message or text.',
@@ -178,6 +180,7 @@ You're ready to go! Try these commands:
       promptAmount: '✏️ Send the amount (numbers only):',
       promptDocumentType: '✏️ Send document type: invoice or invoice-receipt',
       promptPaymentMethod: '✏️ Choose payment method from the buttons or type one:',
+      currentValue: 'Current value: {value}',
       paymentSelected: '✅ Payment: {payment}',
       incompleteFields: 'Some fields are still missing. Please complete them.',
       emptyField: '❌ Value cannot be empty.',
@@ -327,6 +330,7 @@ docs.google.com/spreadsheets/d/[זה_השדה]/edit`,
       created: '✅ {type} מספר {number} נוצרה בהצלחה!',
       error: '❌ שגיאה ביצירת המסמך!',
       errorDetails: '⚠️ לא הצלחנו ליצור את המסמך.\n\nאנא נסה שוב עם /new',
+      errorTransientRetry: '⚠️ שגיאה זמנית — לא נשמר כלום.\n\nלחץ על **נסה שוב** למטה.',
       cancelled: '❌ יצירת המסמך בוטלה.',
       errorRetry: 'שגיאה. נסה שוב.',
       noAccess: '❌ אין לך הרשאה ליצור מסמכים.\nשלח את הפקודה /new בקבוצה של העסק שלך.',
@@ -368,7 +372,7 @@ docs.google.com/spreadsheets/d/[זה_השדה]/edit`,
 
     nl: {
       awaitingIntent:
-        '🎙️ יצירת מסמך בשפה טבעית\n\nתאר את המסמך בקול או בטקסט.\nלדוגמה: "תוציא לי חשבונית קבלה למשה על ספר בסכום של 300 שח"',
+        '<b><i>יצירת מסמך חדש 📄</i></b>\n\nאפשר:\n• לשלוח הודעת קול ולתאר את המסמך\n• לכתוב בטקסט חופשי לדוגמה: "<code>תוציא חשבונית-קבלה למשה על ספר ב-300 ש"ח</code>"\n• לבחור סוג מסמך למטה ולשלוח: <code>שם לקוח, סכום, תיאור</code>',
       parsing: '⏳ מנתח את הבקשה...',
       parseError: '❌ לא הצלחתי להבין את הבקשה. נסה שוב עם פרטים ברורים יותר.',
       emptyInput: '❌ שלח הודעת קול או טקסט.',
@@ -393,6 +397,7 @@ docs.google.com/spreadsheets/d/[זה_השדה]/edit`,
       promptAmount: '✏️ שלח סכום (מספרים בלבד):',
       promptDocumentType: '✏️ שלח סוג מסמך: חשבונית או חשבונית-קבלה',
       promptPaymentMethod: '✏️ בחר אמצעי תשלום מהכפתורים או הקלד:',
+      currentValue: 'ערך נוכחי: {value}',
       paymentSelected: '✅ תשלום: {payment}',
       incompleteFields: 'עדיין חסרים שדות. אנא השלם אותם.',
       emptyField: '❌ הערך לא יכול להיות ריק.',
