@@ -84,8 +84,9 @@ jest.mock('../../src/services/invoice-receipt-pdf.service', () => ({
     generateInvoiceReceiptPDF: async () => Buffer.from('pdf'),
   })),
 }));
+const mockReceiptPDF = jest.fn(async () => Buffer.from('pdf'));
 jest.mock('../../src/services/receipt-pdf.service', () => ({
-  ReceiptPDFService: jest.fn(() => ({ generateReceiptPDF: async () => Buffer.from('pdf') })),
+  ReceiptPDFService: jest.fn(() => ({ generateReceiptPDF: mockReceiptPDF })),
 }));
 
 describe('Admin generated document storage', () => {
@@ -99,6 +100,24 @@ describe('Admin generated document storage', () => {
     date: '2026-10-24',
     paymentMethod: 'cash',
   };
+
+  it.each([
+    ['USD', 'USD'],
+    ['EUR', 'EUR'],
+    [undefined, 'ILS'],
+  ])('uses %s for the stored receipt and PDF', async (currency, expected) => {
+    const invoice = mockRecords.get(`${GENERATED_INVOICES_COLLECTION}/chat_${chatId}_I-2025-1`)!;
+    invoice.currency = currency;
+    await new ReceiptService().generateReceiptForInvoice({
+      ...params,
+      invoiceNumber: 'I-2025-1',
+      paymentAmount: 50,
+    });
+    expect(
+      mockRecords.get(`${GENERATED_RECEIPTS_COLLECTION}/chat_${chatId}_R-2026-3`)?.currency
+    ).toBe(expected);
+    expect(mockReceiptPDF).toHaveBeenCalledWith(expect.objectContaining({ currency: expected }));
+  });
 
   beforeEach(() => {
     jest.clearAllMocks();
