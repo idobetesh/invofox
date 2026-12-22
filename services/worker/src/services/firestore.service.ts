@@ -11,7 +11,10 @@ import type {
 } from '../../../../shared/types';
 import logger from '../logger';
 
-import { INVOICE_JOBS_COLLECTION } from '../../../../shared/collections';
+import {
+  DISCARDED_MESSAGES_COLLECTION,
+  INVOICE_JOBS_COLLECTION,
+} from '../../../../shared/collections';
 
 // Dedicated index collection: one doc per chatId → { jobId }
 // Provides O(1) lookup without requiring a composite Firestore index
@@ -61,7 +64,7 @@ export async function claimJob(
       const existingJob = doc.data() as InvoiceJob;
 
       // Already processed - dedupe
-      if (existingJob.status === 'processed') {
+      if (existingJob.status === 'processed' || existingJob.status === 'pending_decision') {
         log.debug('Job already processed, skipping');
         return { claimed: false, job: existingJob };
       }
@@ -102,6 +105,12 @@ export async function claimJob(
         claimed: true,
         job: { ...existingJob, ...updatedJob, updatedAt: new Date() } as InvoiceJob,
       };
+    }
+
+    // TTL cleanup is asynchronous. Enforce the exact 24-hour boundary here.
+    const marker = await transaction.get(db.collection(DISCARDED_MESSAGES_COLLECTION).doc(docId));
+    if (marker.exists && marker.get('expiresAt').toMillis() > Date.now()) {
+      return { claimed: false, job: null };
     }
 
     // Create new job
@@ -182,6 +191,34 @@ export async function clearJobArtifacts(chatId: number, messageId: number): Prom
   });
 }
 
+// Only called after Storage confirms removal. Commit both writes or neither.
+export async function deleteDuplicateJob(
+  chatId: number,
+  messageId: number,
+  fileId: string
+): Promise<void> {
+  const db = getFirestore();
+  const id = getJobId(chatId, messageId);
+  const ref = db.collection(INVOICE_JOBS_COLLECTION).doc(id);
+  await db.runTransaction(async (tx) => {
+    const job = (await tx.get(ref)).data();
+    if (
+      !job ||
+      job.status !== 'pending_decision' ||
+      job.decisionAction !== 'delete_new' ||
+      job.driveFileId !== fileId ||
+      typeof job.sheetRowId === 'number' ||
+      job.duplicateKept
+    ) {
+      throw new Error('Duplicate job changed before deletion');
+    }
+    tx.set(db.collection(DISCARDED_MESSAGES_COLLECTION).doc(id), {
+      expiresAt: Timestamp.fromMillis(Date.now() + 24 * 60 * 60 * 1000),
+    });
+    tx.delete(ref);
+  });
+}
+
 /**
  * Mark job as completed successfully
  */
@@ -192,6 +229,7 @@ export async function markJobCompleted(
     driveFileId: string;
     driveLink: string;
     sheetRowId?: number;
+    duplicateKept?: boolean;
     llmProvider?: 'gemini' | 'openai';
     totalTokens?: number;
     costUSD?: number;
@@ -211,7 +249,10 @@ export async function markJobCompleted(
     lastError: FieldValue.delete(),
   };
 
-  // Only include sheetRowId if defined (not set for deleted duplicates)
+  // A successful Sheets append can return no row number.
+  if (data.duplicateKept) {
+    updateData.duplicateKept = true;
+  }
   if (data.sheetRowId !== undefined) {
     updateData.sheetRowId = data.sheetRowId;
   }

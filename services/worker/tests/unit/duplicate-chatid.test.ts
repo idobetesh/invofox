@@ -18,6 +18,8 @@ describe('Duplicate Detection - ChatId Scoping', () => {
   let mockFirestore: jest.Mocked<Firestore>;
   let mockCollection: any;
   let mockWhere: any;
+  let mockOrderBy: jest.Mock;
+  let mockLimit: jest.Mock;
   let mockGet: any;
 
   beforeEach(() => {
@@ -25,12 +27,15 @@ describe('Duplicate Detection - ChatId Scoping', () => {
 
     // Setup mock chain
     mockGet = jest.fn();
-    type MockQuery = { where: jest.Mock; limit: jest.Mock; get: jest.Mock };
+    type MockQuery = { where: jest.Mock; orderBy: jest.Mock; limit: jest.Mock; get: jest.Mock };
     const mockQueryObj = (): MockQuery => ({
       where: mockWhere,
-      limit: jest.fn((): MockQuery => mockQueryObj()),
+      orderBy: mockOrderBy,
+      limit: mockLimit,
       get: mockGet,
     });
+    mockOrderBy = jest.fn((): MockQuery => mockQueryObj());
+    mockLimit = jest.fn((): MockQuery => mockQueryObj());
     mockWhere = jest.fn((): MockQuery => mockQueryObj());
     mockCollection = jest.fn(() => ({
       where: mockWhere,
@@ -71,6 +76,9 @@ describe('Duplicate Detection - ChatId Scoping', () => {
     await findDuplicateInvoice(chatId, extraction, 'current_job_id');
 
     // Verify the query includes telegramChatId filter
+    expect(mockWhere).toHaveBeenCalledWith('totalAmount', '==', 150);
+    expect(mockOrderBy).toHaveBeenCalledWith('createdAt', 'desc');
+    expect(mockLimit).toHaveBeenCalledWith(300);
     expect(mockCollection).toHaveBeenCalledWith('invoice_jobs');
     expect(mockWhere).toHaveBeenCalledWith('telegramChatId', '==', chatId);
     expect(mockWhere).toHaveBeenCalledWith('status', 'in', [
@@ -80,6 +88,37 @@ describe('Duplicate Detection - ChatId Scoping', () => {
     ]);
     // Verify createdAt filter uses the mocked timestamp
     expect(mockWhere).toHaveBeenCalledWith('createdAt', '>=', mockTimestamp);
+  });
+
+  it.each([
+    ['2027-01-02T10:15:00.000Z', '2026-01-02T10:15:00.000Z'],
+    ['2028-02-29T10:15:00.000Z', '2027-02-28T10:15:00.000Z'],
+  ])('uses a rolling 12-month cutoff on %s', async (now, expected) => {
+    jest.useFakeTimers().setSystemTime(new Date(now));
+    try {
+      mockGet.mockResolvedValue({ docs: [] });
+      await findDuplicateInvoice(123456, createExtraction(), 'current_job_id');
+      expect(Timestamp.fromDate).toHaveBeenCalledWith(new Date(expected));
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it.each([
+    [{}, 'original'],
+    [{ sheetRowId: null }, 'original'],
+    [{ sheetRowId: 42 }, 'copy'],
+    [{ duplicateKept: true }, 'copy'],
+    [{ status: 'pending_decision' }, 'copy'],
+  ])('handles duplicate history %j', async (fields, expected) => {
+    const original = { vendorName: 'Test Vendor', totalAmount: 100, status: 'processed' };
+    mockGet.mockResolvedValue({
+      docs: [
+        { id: 'copy', data: () => ({ ...original, duplicateOfJobId: 'original', ...fields }) },
+        { id: 'original', data: () => original },
+      ],
+    });
+    expect((await findDuplicateInvoice(123456, createExtraction(), 'new'))?.jobId).toBe(expected);
   });
 
   it('should only return duplicates from the same chatId', async () => {

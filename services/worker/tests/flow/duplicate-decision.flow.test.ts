@@ -8,7 +8,7 @@
  *   job already pending_decision in Firestore
  *   → POST /callback with { a: 'keep_both' | 'delete_new', c: chatId, m: messageId }
  *   → keep_both: appendRow called, job marked processed, edit message shown
- *   → delete_new: deleteFile called, job marked processed, edit message shown
+ *   → delete_new: deleteFile called, job removed, edit message shown
  */
 
 // ─── Module mocks ────────────────────────────────────────────────────────────
@@ -17,9 +17,14 @@
 
 import request from 'supertest';
 import * as telegramService from '../../src/services/telegram.service';
-import { getFirestore, getJob, markJobCompleted } from '../../src/services/firestore.service';
 import {
-  getPendingDecisionJob,
+  getFirestore,
+  getJob,
+  markJobCompleted,
+  deleteDuplicateJob,
+} from '../../src/services/firestore.service';
+import {
+  claimDuplicateDecision,
   formatDuplicateResolved,
 } from '../../src/services/duplicate-detection.service';
 import { appendRow } from '../../src/services/sheets.service';
@@ -47,6 +52,7 @@ jest.mock('../../src/services/firestore.service', () => ({
   getJobId: jest.fn((chatId: number, messageId: number) => `${chatId}_${messageId}`),
   getJob: jest.fn(),
   markJobCompleted: jest.fn(),
+  deleteDuplicateJob: jest.fn(),
   updateJobStep: jest.fn(),
   getCorrectionPendingJob: jest.fn().mockResolvedValue(null),
   setCorrectionPending: jest.fn(),
@@ -68,7 +74,7 @@ jest.mock('../../src/services/telegram.service', () => ({
 }));
 
 jest.mock('../../src/services/duplicate-detection.service', () => ({
-  getPendingDecisionJob: jest.fn(),
+  claimDuplicateDecision: jest.fn(),
   formatDuplicateResolved: jest.fn().mockReturnValue('✅ Resolution message'),
   findDuplicateInvoice: jest.fn().mockResolvedValue(null),
   formatDuplicateWarning: jest
@@ -137,8 +143,8 @@ beforeEach(() => {
   db = new InMemoryFirestore();
   (getFirestore as jest.Mock).mockReturnValue(db);
 
-  // getPendingDecisionJob: returns job if status is 'pending_decision'
-  (getPendingDecisionJob as jest.Mock).mockImplementation(
+  // claimDuplicateDecision: returns job if status is 'pending_decision'
+  (claimDuplicateDecision as jest.Mock).mockImplementation(
     async (chatId: number, messageId: number) => {
       const jobId = `${chatId}_${messageId}`;
       const job = jobStore[jobId];
@@ -153,6 +159,13 @@ beforeEach(() => {
   (getJob as jest.Mock).mockImplementation(async (chatId: number, messageId: number) => {
     return jobStore[`${chatId}_${messageId}`] || null;
   });
+
+  (deleteDuplicateJob as jest.Mock).mockImplementation(
+    async (chatId: number, messageId: number) => {
+      delete jobStore[`${chatId}_${messageId}`];
+    }
+  );
+  (deleteFile as jest.Mock).mockResolvedValue(true);
 
   // markJobCompleted: marks job as processed
   (markJobCompleted as jest.Mock).mockImplementation(
@@ -234,7 +247,7 @@ it('duplicate-decision: keep_both — appendRow called, job marked processed', a
   expect(markJobCompleted as jest.Mock).toHaveBeenCalledWith(
     CHAT_ID,
     MESSAGE_ID,
-    expect.objectContaining({ driveLink: expect.any(String) })
+    expect.objectContaining({ driveLink: expect.any(String), duplicateKept: true })
   );
   expect(jobStore[JOB_ID].status).toBe('processed');
 
@@ -288,13 +301,10 @@ it('duplicate-decision: delete_new — deleteFile called, appendRow NOT called',
   // appendRow should NOT have been called (we deleted the new one)
   expect(appendRow as jest.Mock).not.toHaveBeenCalled();
 
-  // Job should still be marked as processed (duplicate deleted)
-  expect(markJobCompleted as jest.Mock).toHaveBeenCalledWith(
-    CHAT_ID,
-    MESSAGE_ID,
-    expect.objectContaining({ driveFileId: 'invoices/test/file.jpg' })
-  );
-  expect(jobStore[JOB_ID].status).toBe('processed');
+  expect(markJobCompleted).not.toHaveBeenCalled();
+  expect(deleteDuplicateJob).toHaveBeenCalledWith(CHAT_ID, MESSAGE_ID, 'invoices/test/file.jpg');
+  expect(jobStore[JOB_ID]).toBeUndefined();
+  expect(jobStore[EXISTING_JOB_ID].status).toBe('processed');
 
   // Edit the button message
   expect(telegramService.editMessageText as jest.Mock).toHaveBeenCalled();
@@ -311,4 +321,14 @@ it('duplicate-decision: no pending job — returns ok: false', async () => {
 
   expect(appendRow as jest.Mock).not.toHaveBeenCalled();
   expect(deleteFile as jest.Mock).not.toHaveBeenCalled();
+});
+
+it('keeps the decision pending when deletion fails', async () => {
+  seedJob(JOB_ID, { status: 'pending_decision', driveFileId: 'invoices/test/file.jpg' });
+  (deleteFile as jest.Mock).mockResolvedValueOnce(false);
+  const res = await sendDecisionCallback('delete_new');
+  expect(res.body.ok).toBe(false);
+  expect(deleteFile).toHaveBeenCalled();
+  expect(deleteDuplicateJob).not.toHaveBeenCalled();
+  expect(jobStore[JOB_ID].status).toBe('pending_decision');
 });

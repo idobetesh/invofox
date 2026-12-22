@@ -1,3 +1,5 @@
+import type { InvoiceDocumentType } from './invoice.types';
+
 /**
  * Firestore collection names
  * Centralized constants to avoid hardcoding collection names across services
@@ -20,6 +22,7 @@ export const USER_CUSTOMER_MAPPING_COLLECTION = 'user_customer_mapping';
 export const APPROVED_CHATS_COLLECTION = 'approved_chats';
 
 // Job tracking collections
+export const DISCARDED_MESSAGES_COLLECTION = 'discarded_invoice_messages';
 export const INVOICE_JOBS_COLLECTION = 'invoice_jobs';
 export const PROCESSING_JOBS_COLLECTION = 'processing_jobs';
 
@@ -45,7 +48,6 @@ export const BROADCAST_NOTIFICATIONS_COLLECTION = 'broadcast_notifications';
  * Import document type from invoice.types
  * Re-export for convenience
  */
-import type { InvoiceDocumentType } from './invoice.types';
 export type { InvoiceDocumentType };
 
 /**

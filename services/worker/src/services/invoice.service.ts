@@ -516,7 +516,7 @@ export async function handleDuplicateDecision(
 
   try {
     // Get the pending decision job
-    const job = await duplicateService.getPendingDecisionJob(chatId, messageId);
+    const job = await duplicateService.claimDuplicateDecision(chatId, messageId, action);
 
     if (!job) {
       log.warn('No pending decision job found');
@@ -537,17 +537,14 @@ export async function handleDuplicateDecision(
       // User chose to delete the new upload
       log.info('User chose to delete new upload');
 
-      // Delete from Cloud Storage
-      if (job.driveFileId) {
-        await storageService.deleteFile(job.driveFileId);
-        log.info({ fileId: job.driveFileId }, 'Deleted from Cloud Storage');
+      if (
+        !job.driveFileId ||
+        job.driveFileId === duplicateJob?.driveFileId ||
+        !(await storageService.deleteFile(job.driveFileId))
+      ) {
+        throw new Error('Could not confirm duplicate file deletion');
       }
-
-      // Mark job as processed (duplicate deleted)
-      await storeService.markJobCompleted(chatId, messageId, {
-        driveFileId: job.driveFileId || '',
-        driveLink: job.driveLink || '',
-      });
+      await storeService.deleteDuplicateJob(chatId, messageId, job.driveFileId);
 
       // Edit the button message to show result
       const resultMessage = duplicateService.formatDuplicateResolved(
@@ -611,6 +608,7 @@ export async function handleDuplicateDecision(
       driveFileId: job.driveFileId || '',
       driveLink: job.driveLink || '',
       sheetRowId,
+      duplicateKept: true,
       llmProvider: jobWithExtraction.llmProvider || 'openai',
       totalTokens: jobWithExtraction.totalTokens,
       costUSD: jobWithExtraction.costUSD,
