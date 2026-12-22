@@ -123,6 +123,36 @@ describe('Admin generated document storage', () => {
     }
   });
 
+  it.each(['initial lookup', 'transaction'])('rejects a zero balance at %s', async (phase) => {
+    const invoice = mockRecords.get(`${GENERATED_INVOICES_COLLECTION}/chat_${chatId}_I-2025-1`)!;
+    const service = new ReceiptService();
+    const pay = () =>
+      Object.assign(invoice, { remainingBalance: 0, paidAmount: 100, paymentStatus: 'paid' });
+    if (phase === 'initial lookup') {
+      pay();
+      expect((await service.getInvoiceByNumber('I-2025-1', chatId))?.remainingBalance).toBe(0);
+    } else {
+      const run = mockFirestore.runTransaction;
+      jest.spyOn(mockFirestore, 'runTransaction').mockImplementationOnce((cb) => {
+        pay();
+        return run(cb);
+      });
+    }
+    await expect(
+      service.generateMultiInvoiceReceipt({ ...params, invoiceNumbers: ['I-2025-1', 'I-2025-2'] })
+    ).rejects.toThrow(/already paid/);
+    expect(mockFileSave).not.toHaveBeenCalled();
+    expect(mockRecords.size).toBe(3);
+  });
+  it('derives legacy outstanding amounts from prior payments', async () => {
+    const invoice = mockRecords.get(`${GENERATED_INVOICES_COLLECTION}/chat_${chatId}_I-2025-1`)!;
+    delete invoice.remainingBalance;
+    invoice.paidAmount = 30;
+    expect(
+      (await new ReceiptService().getInvoiceByNumber('I-2025-1', chatId))?.remainingBalance
+    ).toBe(70);
+  });
+
   afterEach(() => jest.restoreAllMocks());
 
   it.each(['invoice', 'invoice_receipt', 'receipt', 'multi_invoice_receipt'])(
