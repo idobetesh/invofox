@@ -42,6 +42,9 @@ function isUserError(message: string): boolean {
     'exceeds',
     'must be greater',
     'required',
+    'duplicate invoice numbers',
+    'same currency',
+    'currency changed',
   ];
   return patterns.some((p) => message.toLowerCase().includes(p));
 }
