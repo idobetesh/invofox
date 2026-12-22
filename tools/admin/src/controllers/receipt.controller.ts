@@ -7,6 +7,7 @@ import { Request, Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
 import { ReceiptService } from '../services/receipt.service';
 import { GENERATED_INVOICES_COLLECTION } from '../../../../shared/collections';
+import { outstandingBalance } from '../services/invoice-balance';
 import { getFirestoreClient } from '../services/gcp-clients.service';
 
 type ValidationRule = { field: string; message?: string; validate?: (value: unknown) => boolean };
@@ -42,6 +43,9 @@ function isUserError(message: string): boolean {
     'exceeds',
     'must be greater',
     'required',
+    'duplicate invoice numbers',
+    'same currency',
+    'currency changed',
   ];
   return patterns.some((p) => message.toLowerCase().includes(p));
 }
@@ -189,7 +193,7 @@ export class ReceiptController {
             generatedAt: data.generatedAt,
             paymentStatus: data.paymentStatus || 'unpaid',
             paidAmount: data.paidAmount || 0,
-            remainingBalance: data.remainingBalance || data.amount,
+            remainingBalance: outstandingBalance(data),
             relatedReceiptIds: data.relatedReceiptIds || [],
           };
         })

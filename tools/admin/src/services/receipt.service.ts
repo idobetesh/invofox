@@ -13,6 +13,7 @@ import {
   GENERATED_RECEIPTS_COLLECTION,
 } from '../../../../shared/collections';
 import type { PaymentStatus } from '../../../../shared/invoice.types';
+import { outstandingBalance } from './invoice-balance';
 import { getFirestoreClient, getStorageClient } from './gcp-clients.service';
 import { createGeneratedPdfPath } from '../../../../shared/storage-paths';
 
@@ -142,7 +143,8 @@ export class ReceiptService {
     const validation = this.validatePaymentAmount(
       params.paymentAmount,
       invoice.amount,
-      invoice.paidAmount || 0
+      invoice.paidAmount || 0,
+      invoice.currency || 'ILS'
     );
 
     if (!validation.valid) {
@@ -184,7 +186,8 @@ export class ReceiptService {
       const latestValidation = this.validatePaymentAmount(
         params.paymentAmount,
         latestInvoice.amount,
-        latestInvoice.paidAmount || 0
+        latestInvoice.paidAmount || 0,
+        latestInvoice.currency || 'ILS'
       );
 
       if (!latestValidation.valid) {
@@ -202,7 +205,7 @@ export class ReceiptService {
         customerTaxId: invoice.customerTaxId,
         description: `תשלום עבור חשבונית מספר ${params.invoiceNumber}`,
         amount: params.paymentAmount,
-        currency: 'ILS',
+        currency: latestInvoice.currency || 'ILS',
         date: formatDateDisplay(params.date),
         paymentMethod: params.paymentMethod,
         relatedInvoiceId: invoiceId,
@@ -256,7 +259,7 @@ export class ReceiptService {
       customerName: invoice.customerName,
       customerTaxId: invoice.customerTaxId,
       amount: params.paymentAmount,
-      currency: invoice.currency || 'ILS', // Use invoice currency, default to ILS
+      currency: result.receiptData.currency,
       paymentMethod: params.paymentMethod,
       receiptDate: formatDateDisplay(params.date),
       isPartialPayment: result.validation.isPartialPayment,
@@ -324,6 +327,10 @@ export class ReceiptService {
       throw new Error('Cannot select more than 10 invoices');
     }
 
+    if (new Set(params.invoiceNumbers).size !== params.invoiceNumbers.length) {
+      throw new Error('Duplicate invoice numbers are not allowed');
+    }
+
     // Step 2: Fetch all invoices in a single query (optimized with 'in' operator)
     const invoiceSnapshot = await this.firestore
       .collection(GENERATED_INVOICES_COLLECTION)
@@ -358,7 +365,7 @@ export class ReceiptService {
         paymentMethod: invoice.paymentMethod,
         paymentStatus: invoice.paymentStatus || 'unpaid',
         paidAmount: invoice.paidAmount || 0,
-        remainingBalance: invoice.remainingBalance || invoice.amount,
+        remainingBalance: outstandingBalance(invoice),
         relatedReceiptIds: invoice.relatedReceiptIds || [],
         generatedAt: invoice.generatedAt,
         generatedBy: invoice.generatedBy,
@@ -382,6 +389,11 @@ export class ReceiptService {
     const allSameCustomer = invoices.every((inv) => inv.customerName === firstCustomer);
     if (!allSameCustomer) {
       throw new Error('All invoices must belong to the same customer');
+    }
+
+    const currency = invoices[0].currency;
+    if (invoices.some((invoice) => invoice.currency !== currency)) {
+      throw new Error('All invoices must use the same currency');
     }
 
     // Step 4: Validate all have remaining balance > 0
@@ -428,7 +440,7 @@ export class ReceiptService {
           throw new Error(`Invoice ${invoices[i].invoiceNumber} data is invalid`);
         }
 
-        const currentRemaining = data.remainingBalance || data.amount;
+        const currentRemaining = outstandingBalance(data);
         if (currentRemaining <= 0) {
           throw new Error(
             `Invoice ${invoices[i].invoiceNumber} is already paid (race condition detected)`
@@ -456,6 +468,10 @@ export class ReceiptService {
           storagePath: data.storagePath,
           storageUrl: data.storageUrl,
         });
+      }
+
+      if (latestInvoices.some((invoice) => invoice.currency !== currency)) {
+        throw new Error('Invoice currency changed during payment. Refresh and try again.');
       }
 
       // Recalculate total with latest data
@@ -617,7 +633,8 @@ export class ReceiptService {
   private validatePaymentAmount(
     paymentAmount: number,
     totalAmount: number,
-    paidAmount: number
+    paidAmount: number,
+    currency: string
   ): ValidationResult {
     if (paymentAmount <= 0) {
       return {
@@ -635,7 +652,7 @@ export class ReceiptService {
     if (remainingBalance <= 0) {
       return {
         valid: false,
-        error: `Invoice is already fully paid (paid: ₪${paidAmount}, total: ₪${totalAmount})`,
+        error: `Invoice is already fully paid (paid: ${currency} ${paidAmount}, total: ${currency} ${totalAmount})`,
         isPartialPayment: false,
         newPaidAmount: paidAmount,
         newRemainingBalance: 0,
@@ -646,7 +663,7 @@ export class ReceiptService {
     if (paymentAmount > remainingBalance) {
       return {
         valid: false,
-        error: `Payment amount (₪${paymentAmount}) exceeds remaining balance (₪${remainingBalance})`,
+        error: `Payment amount (${currency} ${paymentAmount}) exceeds remaining balance (${currency} ${remainingBalance})`,
         isPartialPayment: false,
         newPaidAmount: paidAmount,
         newRemainingBalance: remainingBalance,
@@ -716,7 +733,7 @@ export class ReceiptService {
       paymentMethod: data.paymentMethod,
       paymentStatus: data.paymentStatus || 'unpaid',
       paidAmount: data.paidAmount || 0,
-      remainingBalance: data.remainingBalance || data.amount,
+      remainingBalance: outstandingBalance(data),
       relatedReceiptIds: data.relatedReceiptIds || [],
       generatedAt: data.generatedAt,
       generatedBy: data.generatedBy,

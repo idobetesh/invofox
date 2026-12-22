@@ -84,8 +84,9 @@ jest.mock('../../src/services/invoice-receipt-pdf.service', () => ({
     generateInvoiceReceiptPDF: async () => Buffer.from('pdf'),
   })),
 }));
+const mockReceiptPDF = jest.fn(async () => Buffer.from('pdf'));
 jest.mock('../../src/services/receipt-pdf.service', () => ({
-  ReceiptPDFService: jest.fn(() => ({ generateReceiptPDF: async () => Buffer.from('pdf') })),
+  ReceiptPDFService: jest.fn(() => ({ generateReceiptPDF: mockReceiptPDF })),
 }));
 
 describe('Admin generated document storage', () => {
@@ -99,6 +100,24 @@ describe('Admin generated document storage', () => {
     date: '2026-10-24',
     paymentMethod: 'cash',
   };
+
+  it.each([
+    ['USD', 'USD'],
+    ['EUR', 'EUR'],
+    [undefined, 'ILS'],
+  ])('uses %s for the stored receipt and PDF', async (currency, expected) => {
+    const invoice = mockRecords.get(`${GENERATED_INVOICES_COLLECTION}/chat_${chatId}_I-2025-1`)!;
+    invoice.currency = currency;
+    await new ReceiptService().generateReceiptForInvoice({
+      ...params,
+      invoiceNumber: 'I-2025-1',
+      paymentAmount: 50,
+    });
+    expect(
+      mockRecords.get(`${GENERATED_RECEIPTS_COLLECTION}/chat_${chatId}_R-2026-3`)?.currency
+    ).toBe(expected);
+    expect(mockReceiptPDF).toHaveBeenCalledWith(expect.objectContaining({ currency: expected }));
+  });
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -121,6 +140,36 @@ describe('Admin generated document storage', () => {
         storageUrl: `https://storage.googleapis.com/legacy/${chatId}/2025/${number}.pdf`,
       });
     }
+  });
+
+  it.each(['initial lookup', 'transaction'])('rejects a zero balance at %s', async (phase) => {
+    const invoice = mockRecords.get(`${GENERATED_INVOICES_COLLECTION}/chat_${chatId}_I-2025-1`)!;
+    const service = new ReceiptService();
+    const pay = () =>
+      Object.assign(invoice, { remainingBalance: 0, paidAmount: 100, paymentStatus: 'paid' });
+    if (phase === 'initial lookup') {
+      pay();
+      expect((await service.getInvoiceByNumber('I-2025-1', chatId))?.remainingBalance).toBe(0);
+    } else {
+      const run = mockFirestore.runTransaction;
+      jest.spyOn(mockFirestore, 'runTransaction').mockImplementationOnce((cb) => {
+        pay();
+        return run(cb);
+      });
+    }
+    await expect(
+      service.generateMultiInvoiceReceipt({ ...params, invoiceNumbers: ['I-2025-1', 'I-2025-2'] })
+    ).rejects.toThrow(/already paid/);
+    expect(mockFileSave).not.toHaveBeenCalled();
+    expect(mockRecords.size).toBe(3);
+  });
+  it('derives legacy outstanding amounts from prior payments', async () => {
+    const invoice = mockRecords.get(`${GENERATED_INVOICES_COLLECTION}/chat_${chatId}_I-2025-1`)!;
+    delete invoice.remainingBalance;
+    invoice.paidAmount = 30;
+    expect(
+      (await new ReceiptService().getInvoiceByNumber('I-2025-1', chatId))?.remainingBalance
+    ).toBe(70);
   });
 
   afterEach(() => jest.restoreAllMocks());
@@ -179,6 +228,28 @@ describe('Admin generated document storage', () => {
           `https://storage.googleapis.com/legacy/${chatId}/2025/${number}.pdf`
         );
       }
+    }
+  );
+
+  it.each(['duplicate', 'mixed currency', 'currency changed during payment'])(
+    'rejects %s before writing a multi-invoice receipt',
+    async (scenario) => {
+      const second = mockRecords.get(`${GENERATED_INVOICES_COLLECTION}/chat_${chatId}_I-2025-2`)!;
+      const invoiceNumbers = ['I-2025-1', scenario === 'duplicate' ? 'I-2025-1' : 'I-2025-2'];
+      if (scenario === 'mixed currency') second.currency = 'USD';
+      if (scenario === 'currency changed during payment') {
+        const run = mockFirestore.runTransaction;
+        jest.spyOn(mockFirestore, 'runTransaction').mockImplementationOnce((cb) => {
+          second.currency = 'EUR';
+          return run(cb);
+        });
+      }
+      await expect(
+        new ReceiptService().generateMultiInvoiceReceipt({ ...params, invoiceNumbers })
+      ).rejects.toThrow(scenario === 'duplicate' ? /duplicate/i : /currency/i);
+      expect(mockFileSave).not.toHaveBeenCalled();
+      expect(mockRecords.size).toBe(3);
+      expect(second.paidAmount).toBe(0);
     }
   );
 });
