@@ -22,6 +22,7 @@ jobs:
             package-lock.json
             services/webhook-handler/package-lock.json
             services/worker/package-lock.json
+            tools/admin/package-lock.json
 
       - name: Install root dependencies
         run: npm ci
@@ -31,6 +32,9 @@ jobs:
 
       - name: Install worker dependencies
         run: cd services/worker && npm ci
+
+      - name: Install admin dependencies
+        run: npm ci --prefix tools/admin
 
       - name: Check Playwright version sync (worker)
         run: bash .github/scripts/check-playwright-version-sync.sh
@@ -46,6 +50,10 @@ jobs:
 
       - name: Test worker
         run: cd services/worker && npm run test:ci
+
+      - name: Test admin
+        working-directory: tools/admin
+        run: npm test -- --ci --runInBand
 
   typecheck:
     name: TypeScript Check
@@ -64,15 +72,21 @@ jobs:
             package-lock.json
             services/webhook-handler/package-lock.json
             services/worker/package-lock.json
+            tools/admin/package-lock.json
 
       - name: Install dependencies
         run: |
           npm ci
           (cd services/webhook-handler && npm ci)
           (cd services/worker && npm ci)
+          (cd tools/admin && npm ci)
 
       - name: TypeScript check webhook-handler
         run: cd services/webhook-handler && npx tsc --noEmit
 
       - name: TypeScript check worker
         run: cd services/worker && npx tsc --noEmit
+
+      - name: TypeScript check admin
+        working-directory: tools/admin
+        run: npx tsc --noEmit
