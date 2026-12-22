@@ -1144,7 +1144,7 @@
 
         // Auto-fill payment amount with remaining balance
         const amountInput = document.getElementById('rec_amount');
-        if (selectedInvoice.remainingBalance) {
+        if (selectedInvoice.remainingBalance != null) {
           amountInput.value = selectedInvoice.remainingBalance.toFixed(2);
           // Set max attribute to prevent overpayment
           amountInput.max = selectedInvoice.remainingBalance.toFixed(2);

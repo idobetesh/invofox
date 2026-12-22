@@ -13,6 +13,7 @@ import {
   GENERATED_RECEIPTS_COLLECTION,
 } from '../../../../shared/collections';
 import type { PaymentStatus } from '../../../../shared/invoice.types';
+import { outstandingBalance } from './invoice-balance';
 import { getFirestoreClient, getStorageClient } from './gcp-clients.service';
 import { createGeneratedPdfPath } from '../../../../shared/storage-paths';
 
@@ -358,7 +359,7 @@ export class ReceiptService {
         paymentMethod: invoice.paymentMethod,
         paymentStatus: invoice.paymentStatus || 'unpaid',
         paidAmount: invoice.paidAmount || 0,
-        remainingBalance: invoice.remainingBalance || invoice.amount,
+        remainingBalance: outstandingBalance(invoice),
         relatedReceiptIds: invoice.relatedReceiptIds || [],
         generatedAt: invoice.generatedAt,
         generatedBy: invoice.generatedBy,
@@ -428,7 +429,7 @@ export class ReceiptService {
           throw new Error(`Invoice ${invoices[i].invoiceNumber} data is invalid`);
         }
 
-        const currentRemaining = data.remainingBalance || data.amount;
+        const currentRemaining = outstandingBalance(data);
         if (currentRemaining <= 0) {
           throw new Error(
             `Invoice ${invoices[i].invoiceNumber} is already paid (race condition detected)`
@@ -716,7 +717,7 @@ export class ReceiptService {
       paymentMethod: data.paymentMethod,
       paymentStatus: data.paymentStatus || 'unpaid',
       paidAmount: data.paidAmount || 0,
-      remainingBalance: data.remainingBalance || data.amount,
+      remainingBalance: outstandingBalance(data),
       relatedReceiptIds: data.relatedReceiptIds || [],
       generatedAt: data.generatedAt,
       generatedBy: data.generatedBy,
