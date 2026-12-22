@@ -327,6 +327,10 @@ export class ReceiptService {
       throw new Error('Cannot select more than 10 invoices');
     }
 
+    if (new Set(params.invoiceNumbers).size !== params.invoiceNumbers.length) {
+      throw new Error('Duplicate invoice numbers are not allowed');
+    }
+
     // Step 2: Fetch all invoices in a single query (optimized with 'in' operator)
     const invoiceSnapshot = await this.firestore
       .collection(GENERATED_INVOICES_COLLECTION)
@@ -385,6 +389,11 @@ export class ReceiptService {
     const allSameCustomer = invoices.every((inv) => inv.customerName === firstCustomer);
     if (!allSameCustomer) {
       throw new Error('All invoices must belong to the same customer');
+    }
+
+    const currency = invoices[0].currency;
+    if (invoices.some((invoice) => invoice.currency !== currency)) {
+      throw new Error('All invoices must use the same currency');
     }
 
     // Step 4: Validate all have remaining balance > 0
@@ -459,6 +468,10 @@ export class ReceiptService {
           storagePath: data.storagePath,
           storageUrl: data.storageUrl,
         });
+      }
+
+      if (latestInvoices.some((invoice) => invoice.currency !== currency)) {
+        throw new Error('Invoice currency changed during payment. Refresh and try again.');
       }
 
       // Recalculate total with latest data

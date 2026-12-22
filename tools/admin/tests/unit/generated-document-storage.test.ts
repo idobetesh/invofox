@@ -230,4 +230,26 @@ describe('Admin generated document storage', () => {
       }
     }
   );
+
+  it.each(['duplicate', 'mixed currency', 'currency changed during payment'])(
+    'rejects %s before writing a multi-invoice receipt',
+    async (scenario) => {
+      const second = mockRecords.get(`${GENERATED_INVOICES_COLLECTION}/chat_${chatId}_I-2025-2`)!;
+      const invoiceNumbers = ['I-2025-1', scenario === 'duplicate' ? 'I-2025-1' : 'I-2025-2'];
+      if (scenario === 'mixed currency') second.currency = 'USD';
+      if (scenario === 'currency changed during payment') {
+        const run = mockFirestore.runTransaction;
+        jest.spyOn(mockFirestore, 'runTransaction').mockImplementationOnce((cb) => {
+          second.currency = 'EUR';
+          return run(cb);
+        });
+      }
+      await expect(
+        new ReceiptService().generateMultiInvoiceReceipt({ ...params, invoiceNumbers })
+      ).rejects.toThrow(scenario === 'duplicate' ? /duplicate/i : /currency/i);
+      expect(mockFileSave).not.toHaveBeenCalled();
+      expect(mockRecords.size).toBe(3);
+      expect(second.paidAmount).toBe(0);
+    }
+  );
 });
