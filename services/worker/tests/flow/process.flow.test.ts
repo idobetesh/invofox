@@ -108,7 +108,7 @@ jest.mock('../../src/services/duplicate-detection.service', () => ({
     .fn()
     .mockReturnValue({ text: '⚠️ duplicate', keyboard: { inline_keyboard: [] } }),
   markJobPendingDecision: jest.fn().mockResolvedValue(undefined),
-  getPendingDecisionJob: jest.fn().mockResolvedValue(null),
+  claimDuplicateDecision: jest.fn().mockResolvedValue(null),
   formatDuplicateResolved: jest.fn().mockReturnValue('✅ resolved'),
 }));
 

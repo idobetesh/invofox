@@ -146,7 +146,7 @@ Tests the `keep_both` / `delete_new` inline keyboard on the duplicate warning me
 | Test | What it covers |
 |------|----------------|
 | keep_both | `appendRow` called, `deleteFile` NOT called, job marked processed, edit message updated |
-| delete_new | `deleteFile` called, `appendRow` NOT called, job marked processed, edit message updated |
+| delete_new | `deleteFile` called, `appendRow` NOT called, duplicate job removed, edit message updated |
 | no pending job | No `pending_decision` job exists → `ok: false`, no side effects |
 
 ---

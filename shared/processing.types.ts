@@ -41,6 +41,7 @@ export interface InvoiceJob {
   category?: string | null;
   // Pending decision data
   duplicateOfJobId?: string;
+  duplicateKept?: boolean;
   llmProvider?: 'gemini' | 'openai';
   totalTokens?: number;
   costUSD?: number;

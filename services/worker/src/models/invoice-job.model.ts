@@ -59,6 +59,8 @@ export const InvoiceJobSchema = z.object({
   updatedAt: z.custom<Timestamp>(),
 
   // Duplicate detection fields
+  decisionAction: z.enum(['keep_both', 'delete_new']).optional(),
+  duplicateKept: z.boolean().optional(),
   duplicateOfJobId: z.string().nullable().optional(),
   llmProvider: z.enum(['gemini', 'openai']).nullable().optional(),
   totalTokens: z.number().nullable().optional(),

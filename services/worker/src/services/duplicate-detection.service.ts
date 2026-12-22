@@ -12,6 +12,7 @@ import { Timestamp, FieldValue } from '@google-cloud/firestore';
 import type {
   InvoiceExtraction,
   DuplicateMatch,
+  DuplicateAction,
   TelegramInlineKeyboardMarkup,
 } from '../../../../shared/types';
 import type { InvoiceJob } from '../models/invoice-job.model';
@@ -52,7 +53,7 @@ interface StoredExtraction {
  * 4. If both have dates AND they differ → NOT a duplicate
  * 5. Otherwise → Potential duplicate
  *
- * Returns matches from current calendar year within the same customer (chatId)
+ * Checks the newest 300 same-amount jobs in this chat from the past 12 months.
  *
  * @param chatId - Telegram chat ID (customer identifier)
  * @param extraction - Extracted invoice data from LLM
@@ -77,11 +78,13 @@ export async function findDuplicateInvoice(
     // Query for processed invoices with same vendor (case-insensitive via lowercase)
     const vendorLower = extraction.vendor_name.toLowerCase().trim();
 
-    // Get all processed jobs from start of current calendar year for this customer only
-    const startOfYear = new Date();
-    startOfYear.setMonth(0); // January
-    startOfYear.setDate(1); // 1st
-    startOfYear.setHours(0, 0, 0, 0); // Midnight
+    const cutoff = new Date();
+    const month = cutoff.getUTCMonth();
+    cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 1);
+    // Clamp February 29 to February 28 instead of letting it roll into March.
+    if (cutoff.getUTCMonth() !== month) {
+      cutoff.setUTCDate(0);
+    }
 
     log.info(
       { vendorLower, amount: extraction.total_amount, date: extraction.invoice_date },
@@ -92,8 +95,10 @@ export async function findDuplicateInvoice(
       .collection(INVOICE_JOBS_COLLECTION)
       .where('telegramChatId', '==', chatId)
       .where('status', 'in', ['processed', 'processing', 'pending_decision'])
-      .where('createdAt', '>=', Timestamp.fromDate(startOfYear))
-      .limit(200)
+      .where('totalAmount', '==', extraction.total_amount)
+      .where('createdAt', '>=', Timestamp.fromDate(cutoff))
+      .orderBy('createdAt', 'desc')
+      .limit(300)
       .get();
 
     log.info({ jobsFound: snapshot.docs.length }, 'Query completed');
@@ -105,6 +110,20 @@ export async function findDuplicateInvoice(
       }
 
       const job = doc.data() as InvoiceJob & StoredExtraction;
+
+      if (job.decisionAction === 'delete_new') {
+        continue;
+      }
+
+      // Legacy delete_new decisions were recorded as processed without a Sheets row.
+      if (
+        job.status === 'processed' &&
+        job.duplicateOfJobId &&
+        (job.sheetRowId === undefined || job.sheetRowId === null) &&
+        !job.duplicateKept
+      ) {
+        continue;
+      }
 
       // Skip if no extraction data
       if (!job.vendorName || job.totalAmount === null) {
@@ -284,26 +303,38 @@ export async function markJobPendingDecision(
   });
 }
 
-/**
- * Get a pending decision job for resuming after user callback
- */
-export async function getPendingDecisionJob(
+// Reserve the choice before touching Sheets or Storage. Only a delete may be
+// retried immediately: deleting an already missing object is safe.
+export async function claimDuplicateDecision(
   chatId: number,
-  messageId: number
+  messageId: number,
+  action: DuplicateAction
 ): Promise<InvoiceJob | null> {
   const db = getFirestore();
-  const docId = getJobId(chatId, messageId);
-  const docRef = db.collection(INVOICE_JOBS_COLLECTION).doc(docId);
-
-  const doc = await docRef.get();
-  if (!doc.exists) {
-    return null;
-  }
-
-  const job = doc.data() as InvoiceJob;
-  if (job.status !== 'pending_decision') {
-    return null;
-  }
-
-  return job;
+  const ref = db.collection(INVOICE_JOBS_COLLECTION).doc(getJobId(chatId, messageId));
+  return db.runTransaction(async (tx) => {
+    const job = (await tx.get(ref)).data() as InvoiceJob | undefined;
+    if (
+      !job ||
+      job.status !== 'pending_decision' ||
+      !job.duplicateOfJobId ||
+      typeof job.sheetRowId === 'number' ||
+      job.duplicateKept
+    ) {
+      return null;
+    }
+    if (job.decisionAction) {
+      if (job.decisionAction !== action) {
+        return null;
+      }
+      if (action === 'delete_new') {
+        return job;
+      }
+      if (Date.now() - job.updatedAt.toMillis() < 10 * 60 * 1000) {
+        return null;
+      }
+    }
+    tx.update(ref, { decisionAction: action, updatedAt: FieldValue.serverTimestamp() });
+    return job;
+  });
 }
