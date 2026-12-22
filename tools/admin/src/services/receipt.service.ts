@@ -142,7 +142,8 @@ export class ReceiptService {
     const validation = this.validatePaymentAmount(
       params.paymentAmount,
       invoice.amount,
-      invoice.paidAmount || 0
+      invoice.paidAmount || 0,
+      invoice.currency || 'ILS'
     );
 
     if (!validation.valid) {
@@ -184,7 +185,8 @@ export class ReceiptService {
       const latestValidation = this.validatePaymentAmount(
         params.paymentAmount,
         latestInvoice.amount,
-        latestInvoice.paidAmount || 0
+        latestInvoice.paidAmount || 0,
+        latestInvoice.currency || 'ILS'
       );
 
       if (!latestValidation.valid) {
@@ -202,7 +204,7 @@ export class ReceiptService {
         customerTaxId: invoice.customerTaxId,
         description: `תשלום עבור חשבונית מספר ${params.invoiceNumber}`,
         amount: params.paymentAmount,
-        currency: 'ILS',
+        currency: latestInvoice.currency || 'ILS',
         date: formatDateDisplay(params.date),
         paymentMethod: params.paymentMethod,
         relatedInvoiceId: invoiceId,
@@ -256,7 +258,7 @@ export class ReceiptService {
       customerName: invoice.customerName,
       customerTaxId: invoice.customerTaxId,
       amount: params.paymentAmount,
-      currency: invoice.currency || 'ILS', // Use invoice currency, default to ILS
+      currency: result.receiptData.currency,
       paymentMethod: params.paymentMethod,
       receiptDate: formatDateDisplay(params.date),
       isPartialPayment: result.validation.isPartialPayment,
@@ -617,7 +619,8 @@ export class ReceiptService {
   private validatePaymentAmount(
     paymentAmount: number,
     totalAmount: number,
-    paidAmount: number
+    paidAmount: number,
+    currency: string
   ): ValidationResult {
     if (paymentAmount <= 0) {
       return {
@@ -635,7 +638,7 @@ export class ReceiptService {
     if (remainingBalance <= 0) {
       return {
         valid: false,
-        error: `Invoice is already fully paid (paid: ₪${paidAmount}, total: ₪${totalAmount})`,
+        error: `Invoice is already fully paid (paid: ${currency} ${paidAmount}, total: ${currency} ${totalAmount})`,
         isPartialPayment: false,
         newPaidAmount: paidAmount,
         newRemainingBalance: 0,
@@ -646,7 +649,7 @@ export class ReceiptService {
     if (paymentAmount > remainingBalance) {
       return {
         valid: false,
-        error: `Payment amount (₪${paymentAmount}) exceeds remaining balance (₪${remainingBalance})`,
+        error: `Payment amount (${currency} ${paymentAmount}) exceeds remaining balance (${currency} ${remainingBalance})`,
         isPartialPayment: false,
         newPaidAmount: paidAmount,
         newRemainingBalance: remainingBalance,

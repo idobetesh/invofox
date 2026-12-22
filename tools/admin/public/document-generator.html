@@ -699,7 +699,7 @@
               </div>
               <div class="form-group">
                 <label>מטבע *</label>
-                <select class="modern-select" id="rec_currency" required>
+                <select class="modern-select" id="rec_currency" disabled>
                   <option value="ILS" selected>ILS ₪</option>
                   <option value="USD">USD $</option>
                   <option value="EUR">EUR €</option>
@@ -1091,7 +1091,7 @@
               const statusText = statusMap[invoice.paymentStatus] || invoice.paymentStatus;
 
               // Format: חשבונית 20261 | ₪500.00 יתרה | לא שולם | 28/01/2026
-              option.textContent = `חשבונית ${invoice.invoiceNumber} | יתרה: ₪${invoice.remainingBalance.toFixed(2)} | ${statusText} | ${invoice.date || ''}`;
+              option.textContent = `חשבונית ${invoice.invoiceNumber} | יתרה: ${formatAmount(invoice.remainingBalance, invoice.currency)} | ${statusText} | ${invoice.date || ''}`;
               option.dataset.invoice = JSON.stringify(invoice);
               invoiceSelect.appendChild(option);
             });
@@ -1152,9 +1152,7 @@
 
         // Set currency
         const currencySelect = document.getElementById('rec_currency');
-        if (selectedInvoice.currency) {
-          currencySelect.value = selectedInvoice.currency;
-        }
+        currencySelect.value = selectedInvoice.currency || 'ILS';
       } else {
         selectedInvoice = null;
         // Remove max if no invoice selected
@@ -1187,7 +1185,7 @@
         const errorDiv = document.createElement('div');
         errorDiv.id = 'rec_amount_error';
         errorDiv.style.cssText = 'color: #ef4444; font-size: 12px; margin-top: 5px; direction: rtl; text-align: right;';
-        errorDiv.textContent = `הסכום גבוה מדי! יתרה לתשלום: ₪${remainingBalance.toFixed(2)}`;
+        errorDiv.textContent = `הסכום גבוה מדי! יתרה לתשלום: ${formatAmount(remainingBalance, selectedInvoice.currency)}`;
         e.target.parentElement.appendChild(errorDiv);
 
         // Disable submit button
@@ -1395,7 +1393,7 @@
         // Show success message with payment status
         const paymentStatus = result.invoiceUpdated.newPaymentStatus === 'paid'
           ? 'החשבונית שולמה במלואה'
-          : `נותרו לתשלום: ₪${result.invoiceUpdated.newRemainingBalance.toFixed(2)}`;
+          : `נותרו לתשלום: ${formatAmount(result.invoiceUpdated.newRemainingBalance, selectedInvoice.currency)}`;
         showSuccess(`קבלה ${result.receiptNumber} נוצרה בהצלחה! ${paymentStatus}`);
 
         // Download PDF automatically
