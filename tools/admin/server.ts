@@ -62,6 +62,7 @@ import {
 } from './src/controllers';
 import { OffboardingService } from './src/offboarding/offboarding.service';
 import { OffboardingController } from './src/offboarding/offboarding.controller';
+import { ocrPreview } from './src/routes/ocr-preview';
 import { requireAuth } from './src/middlewares/auth.middleware';
 import { createRoutes } from './src/routes/index';
 import { getDefaultSheetUrlFromEnv } from './src/utils/sheet-url';
@@ -139,6 +140,8 @@ const reportController = new ReportController(reportService);
 const alertsController = new AlertsController(alertsService);
 
 // Middleware
+// Authenticate before parsing the larger preview payload.
+app.use('/api/ocr-preview', requireAuth(ADMIN_PASSWORD), ocrPreview);
 app.use(express.json());
 
 // Request logging
