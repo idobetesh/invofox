@@ -56,6 +56,15 @@ test('exposes the prompt without exposing credentials and fails closed without a
   await post().expect(503);
   expect(mockFetch).not.toHaveBeenCalled();
 });
+function expectDraftAsUser() {
+  const messages = JSON.parse(mockFetch.mock.calls[0][1].body).messages;
+  expect(messages).toHaveLength(2);
+  expect(messages[0].role).toBe('system');
+  expect(messages[0].content).not.toContain('test JSON');
+  expect(messages[1].role).toBe('user');
+  expect(messages[1].content[0]).toEqual({ type: 'text', text: 'test JSON' });
+}
+
 test('uses temporary prompt only for this run and normalizes fields through the worker', async () => {
   respond({ total_amount: 123, currency: 'usd', confidence: 0.9 });
   const res = await post().expect(200);
@@ -67,7 +76,7 @@ test('uses temporary prompt only for this run and normalizes fields through the 
     usage: { totalTokens: 12 },
   });
   expect(res.text).not.toContain(file);
-  expect(JSON.parse(mockFetch.mock.calls[0][1].body).messages[0].content).toBe('test JSON');
+  expectDraftAsUser();
   respond({ confidence: 0.3 });
   const next = await post(file, INVOICE_EXTRACTION_PROMPT).expect(200);
   expect(next.body.decision).toBe('Needs review');
@@ -88,6 +97,7 @@ test('sends all PDF pages together and reports rejection', async () => {
   const res = await post(pdf).expect(200);
   expect(res.body).toMatchObject({ decision: 'Rejected', pages: 2 });
   expect(mockFetch).toHaveBeenCalledTimes(1);
+  expectDraftAsUser();
   expect(JSON.parse(mockFetch.mock.calls[0][1].body).messages[1].content).toHaveLength(3);
 });
 test('rejects unsupported, oversized, encrypted or long inputs before extraction', async () => {

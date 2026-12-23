@@ -17,7 +17,7 @@ async function request(options = {}) {
 
 function update() {
   const draft = el('prompt').value;
-  el('mode').textContent = draft === original ? 'Worker default' : 'Temporary edit';
+  el('mode').textContent = draft === original ? 'Worker default' : 'Draft · user instructions';
   el('reset').disabled = busy || draft === original;
   el('prompt').disabled = busy || !original;
   el('file').disabled = busy || !original;

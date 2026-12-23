@@ -29,7 +29,9 @@ PDF rendering also requires GraphicsMagick and Ghostscript on PATH.
 
 Open **OCR Test** and select a redacted JPEG, PNG, WebP, HEIC or unlocked PDF
 (up to five pages, 10 MB per file). The prompt comes from the local checkout.
-Edit it temporarily or use **Restore default**. Keep the JSON output instructions.
+The default uses the exact worker system message. Edited drafts run as user
+instructions under a fixed system message, so their results may differ from
+a production system prompt change. Use **Restore default** for parity.
 **Run OCR** sends the images and prompt to OpenAI using the worker extractor.
 Each run may incur charges. The page shows normalized fields, review status,
 token usage and estimated cost using worker pricing.
