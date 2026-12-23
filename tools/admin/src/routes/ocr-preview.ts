@@ -110,7 +110,7 @@ ocrPreview.post('/', express.json({ limit: '14mb', inflate: false }), async (req
     if (!extension) {
       return res.status(415).json({ error: 'Unsupported document format.' });
     }
-    const options = { apiKey, draft: prompt === INVOICE_EXTRACTION_PROMPT ? undefined : prompt };
+    const options = { apiKey, prompt };
     try {
       const { extraction, usage } = pdf
         ? await extractInvoiceDataMulti(pages, extension, options)

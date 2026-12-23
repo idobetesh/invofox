@@ -154,9 +154,8 @@
       <a href="/">← Invofox Admin</a>
       <h1>OCR Test</h1>
       <p>
-        The default runs the exact worker system prompt. Edits run as user instructions under a
-        fixed system prompt. Each run sends the document and prompt to OpenAI and may incur charges.
-        Use redacted samples.
+        Try the worker’s invoice prompt or edit a temporary copy. Each run sends the document and
+        prompt to OpenAI and may incur charges. Use redacted samples.
       </p>
       <p>
         Invofox creates no job, file, spreadsheet row or Telegram message. Changes here never update
@@ -183,7 +182,7 @@
           </label>
           <div class="row">
             <label for="prompt"
-              ><strong>Extraction prompt</strong> · <small id="mode">Worker default</small></label
+              ><strong>System prompt</strong> · <small id="mode">Worker default</small></label
             >
             <button id="reset" disabled>Restore default</button>
           </div>
