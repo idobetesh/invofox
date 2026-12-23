@@ -76,6 +76,39 @@
         cursor: pointer;
         font-size: 14px;
       }
+      #drop-zone {
+        display: grid;
+        position: relative;
+        gap: 6px;
+        margin: 12px 0 20px;
+        padding: 22px 12px;
+        text-align: center;
+        overflow-wrap: anywhere;
+        border: 2px dashed var(--border-light);
+        border-radius: 12px;
+        background: var(--bg-secondary);
+      }
+      #file {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        opacity: 0;
+        cursor: pointer;
+      }
+      #drop-zone:focus-within,
+      #drop-zone:has(#file:enabled:hover),
+      #drop-zone.dragging {
+        border-color: var(--primary);
+        background: var(--primary-glow);
+      }
+      #drop-zone:has(:disabled) {
+        opacity: 0.65;
+      }
+      #file:disabled {
+        cursor: not-allowed;
+      }
       #run {
         background: #4f46e5;
         color: white;
@@ -85,6 +118,11 @@
       button:disabled {
         opacity: 0.55;
         cursor: default;
+      }
+      #missing-key {
+        color: var(--danger);
+        font-weight: 600;
+        margin-top: 12px;
       }
       #status {
         color: var(--warning);
@@ -129,12 +167,19 @@
         /></label>
         <button>Unlock</button>
       </form>
+      <p id="missing-key" role="alert" hidden>
+        Set OPENAI_API_KEY in tools/admin/.env and restart admin to enable OCR.
+      </p>
       <p id="status" role="status">Loading worker prompt…</p>
       <div class="columns">
         <section>
           <label for="file"><strong>Test document</strong></label>
           <p><small>JPEG, PNG, WebP, HEIC or PDF (1–5 pages) · 10 MB maximum</small></p>
-          <input type="file" id="file" accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.pdf" disabled />
+          <label id="drop-zone">
+            <input type="file" id="file" accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.pdf" disabled />
+            <strong id="selection" aria-live="polite">Drop a document here</strong>
+            <small>or click to browse</small>
+          </label>
           <div class="row">
             <label for="prompt"
               ><strong>System prompt</strong> · <small id="mode">Worker default</small></label

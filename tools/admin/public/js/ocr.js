@@ -20,7 +20,8 @@ function update() {
   el('mode').textContent = draft === original ? 'Worker default' : 'Temporary edit';
   el('reset').disabled = busy || draft === original;
   el('prompt').disabled = busy || !original;
-  el('file').disabled = busy || !configured;
+  el('file').disabled = busy || !original;
+  el('selection').textContent = el('file').files[0]?.name || 'Drop a document here';
   el('clear').disabled = busy;
   el('run').disabled = busy || !configured || !draft.trim() || !el('file').files.length;
   el('run').textContent = busy ? 'Extracting…' : 'Run OCR';
@@ -30,13 +31,11 @@ async function loadPrompt() {
   try {
     const data = await request();
     original = data.prompt;
-    configured = data.configured;
+    configured = data.configured === true;
+    el('missing-key').hidden = data.configured !== false;
     el('login').hidden = true;
     el('prompt').value = original;
-    el('status').textContent = configured
-      ? ''
-      : 'Set OPENAI_API_KEY in tools/admin/.env and restart admin to enable OCR.';
-    update();
+    clearResult();
   } catch (error) {
     el('status').textContent = error.message;
   }
@@ -45,7 +44,7 @@ async function loadPrompt() {
 function clearResult() {
   el('summary').textContent = 'Select a document and run OCR to see the extracted fields.';
   el('output').textContent = '';
-  if (configured) el('status').textContent = '';
+  if (original) el('status').textContent = '';
   update();
 }
 
@@ -55,7 +54,37 @@ el('login').onsubmit = (event) => {
   el('password').value = '';
   loadPrompt();
 };
-el('file').onchange = clearResult;
+const picker = el('file');
+const zone = el('drop-zone');
+
+function selectDocument(files) {
+  const file = files[0];
+  let error = '';
+  if (files.length !== 1) error = 'Choose one document at a time.';
+  else if (!file.size || file.size > 10 * 1024 * 1024)
+    error = 'Choose a nonempty file up to 10 MB.';
+  else if (!/\.(jpe?g|png|webp|heic|heif|pdf)$/i.test(file.name))
+    error = 'Choose a supported image or PDF.';
+
+  if (error) picker.value = '';
+  else picker.files = files;
+  clearResult();
+  if (error) el('status').textContent = error;
+}
+
+picker.onchange = () => selectDocument(picker.files);
+// Prevent the browser from opening a file dropped outside the target.
+for (const type of ['dragover', 'drop']) {
+  document.addEventListener(type, (event) => {
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    const allowed = !picker.disabled && zone.contains(event.target);
+    zone.classList.toggle('dragging', allowed && type === 'dragover');
+    if (type === 'dragover') event.dataTransfer.dropEffect = allowed ? 'copy' : 'none';
+    else if (allowed) selectDocument(event.dataTransfer.files);
+  });
+}
+zone.ondragleave = () => zone.classList.remove('dragging');
 el('prompt').oninput = clearResult;
 el('reset').onclick = () => {
   el('prompt').value = original;
@@ -69,10 +98,6 @@ el('clear').onclick = () => {
 el('run').onclick = async () => {
   const file = el('file').files[0];
   clearResult();
-  if (!file.size || file.size > 10 * 1024 * 1024) {
-    el('status').textContent = 'Choose a nonempty file up to 10 MB.';
-    return;
-  }
   busy = true;
   update();
   el('summary').textContent = 'Running extraction…';
@@ -99,6 +124,11 @@ el('run').onclick = async () => {
     el('output').textContent = JSON.stringify(extraction, null, 2);
   } catch (error) {
     el('summary').textContent = 'No result';
+    if (error.message === el('missing-key').textContent.trim()) {
+      configured = false;
+      el('missing-key').hidden = false;
+      return;
+    }
     el('status').textContent = error.message;
   } finally {
     busy = false;
