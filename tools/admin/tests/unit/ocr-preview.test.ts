@@ -1,3 +1,4 @@
+import { createServer } from 'node:http';
 import express from 'express';
 import request from 'supertest';
 import { requireAuth } from '../../src/middlewares/auth.middleware';
@@ -12,6 +13,14 @@ jest.mock('../../../../services/worker/src/services/pdf.service');
 
 const app = express();
 app.use('/preview', requireAuth('test'), ocrPreview);
+const server = createServer(app);
+beforeAll((done) => {
+  server.listen(0, '127.0.0.1', done);
+});
+afterAll((done) => {
+  server.close(done);
+});
+
 const headers = { Authorization: 'Bearer test', 'X-OCR-Preview': '1' };
 const file =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
@@ -20,7 +29,7 @@ const initial = process.env.OPENAI_API_KEY;
 const mockFetch = jest.fn();
 const realFetch = global.fetch;
 const post = (input = file, prompt = 'test JSON') =>
-  request(app).post('/preview').set(headers).send({ file: input, prompt });
+  request(server).post('/preview').set(headers).send({ file: input, prompt });
 function respond(fields: object) {
   mockFetch.mockResolvedValueOnce(
     Response.json({
@@ -44,14 +53,14 @@ afterEach(() => {
 });
 
 test('requires configured admin auth and a same-origin preview request', async () => {
-  await request(app).post('/preview').send({ file }).expect(401);
+  await request(server).post('/preview').send({ file }).expect(401);
   await post().set('Origin', 'https://example.org').expect(403);
-  await request(app).post('/preview').set('Authorization', 'Bearer test').expect(403);
+  await request(server).post('/preview').set('Authorization', 'Bearer test').expect(403);
   expect(mockFetch).not.toHaveBeenCalled();
 });
 test('exposes the prompt without exposing credentials and fails closed without a key', async () => {
   delete process.env.OPENAI_API_KEY;
-  const res = await request(app).get('/preview').set(headers).expect(200);
+  const res = await request(server).get('/preview').set(headers).expect(200);
   expect(res.body).toEqual({ configured: false, prompt: INVOICE_EXTRACTION_PROMPT });
   await post().expect(503);
   expect(mockFetch).not.toHaveBeenCalled();
