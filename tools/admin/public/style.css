@@ -513,7 +513,8 @@ body {
 
 .tabs {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px;
   background: var(--bg-card);
   padding: 6px;
   border-radius: var(--radius-lg);
@@ -521,9 +522,15 @@ body {
   border: 1px solid var(--border);
 }
 
+.tabs .icon-inline {
+  margin-right: 0;
+  flex-shrink: 0;
+}
+
 .tab-button {
-  flex: 1;
-  padding: 14px 24px;
+  flex: 1 0 auto;
+  white-space: nowrap;
+  padding: 12px 8px;
   background: transparent;
   border: none;
   border-radius: var(--radius);
@@ -1438,6 +1445,12 @@ code {
 }
 
 /* Responsive */
+@media (min-width: 769px) and (max-width: 1350px) {
+  .tab-button {
+    flex-basis: calc(100% / 6 - 4px);
+  }
+}
+
 @media (max-width: 768px) {
   body {
     padding: 12px;
@@ -1464,12 +1477,9 @@ code {
     grid-template-columns: 1fr;
   }
 
-  .tabs {
-    flex-direction: column;
-  }
-
   .tab-button {
-    width: 100%;
+    flex-basis: 140px;
+    font-size: 14px;
   }
 
   .controls {
