@@ -286,7 +286,7 @@ export function isCommittedInvoiceJob(status) {
  * Render invoice pipeline status for admin tables (bold red for failed).
  */
 export function renderJobStatusHtml(status, options = {}) {
-  const safeStatus = escapeHtml(status || '—');
+  const safeStatus = escapeHtml(options.label || status || '—');
   const { lastError } = options;
   const showError = lastError && !isCommittedInvoiceJob(status);
 
