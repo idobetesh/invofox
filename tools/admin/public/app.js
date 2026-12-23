@@ -18,6 +18,8 @@ import * as Alerts from './js/alerts.js';
 async function loadStatusSnapshot() {
   const snapshot = document.getElementById('status-snapshot');
   if (!snapshot) return;
+  window.markUpdated('status-snapshot', null);
+  snapshot.innerHTML = '<div class="skeleton skeleton-cards" role="status" aria-label="Loading status"></div>';
 
   try {
     const response = await fetch(`${API_BASE}/health`, getAuthHeaders());
@@ -134,6 +136,7 @@ async function loadStatusSnapshot() {
         </div>
       </div>
     `;
+    window.markUpdated('status-snapshot');
   } catch (error) {
     console.error('Error loading status snapshot:', error);
     snapshot.innerHTML = `
@@ -151,25 +154,6 @@ async function loadStatusSnapshot() {
       </div>
     `;
   }
-}
-
-/**
- * Setup tab switching
- */
-function setupTabs() {
-  document.querySelectorAll('.tab-button').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const tab = btn.dataset.tab;
-
-      // Update buttons
-      document.querySelectorAll('.tab-button').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-
-      // Update content
-      document.querySelectorAll('.tab-content').forEach((c) => c.classList.remove('active'));
-      document.getElementById(`${tab}-tab`).classList.add('active');
-    });
-  });
 }
 
 /**
@@ -218,7 +202,7 @@ document.addEventListener('DOMContentLoaded', () => {
   loadStatusSnapshot();
 
   // Setup core functionality
-  setupTabs();
+  document.getElementById('refresh-overview').addEventListener('click', loadStatusSnapshot);
   setupEventListeners();
 
   // Load initial data
@@ -231,6 +215,8 @@ document.addEventListener('DOMContentLoaded', () => {
   InvoiceJobs.setupInvoiceJobsTab();
   Reports.setupReportsTab();
   Alerts.setupAlertsTab();
+  window.addEventListener('hashchange', activatePage);
+  activatePage();
 
   // Expose functions to window for onclick handlers in dynamically generated HTML
   window.viewFirestoreDocument = Firestore.viewFirestoreDocument;
@@ -250,3 +236,13 @@ document.addEventListener('DOMContentLoaded', () => {
   // Only loads when user manually refreshes the page (Cmd+R)
   // setInterval(loadStatusSnapshot, 30000);
 });
+
+function activatePage() {
+  const current = document.querySelector('.admin-nav [aria-current="page"]');
+  if (!current) return;
+  document.querySelectorAll('.tab-content').forEach(panel => {
+    panel.classList.toggle('active', panel.id === current.dataset.tab + '-tab');
+  });
+  current.dispatchEvent(new Event('admin:activate'));
+  window.scrollTo(0, 0);
+}

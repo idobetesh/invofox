@@ -35,6 +35,7 @@
     const btn = document.getElementById('theme-toggle');
     if (btn) {
       btn.innerHTML = theme === 'dark' ? SUN : MOON;
+      btn.setAttribute('aria-label', theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
       btn.title = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
     }
   }
@@ -47,10 +48,11 @@
     }
     const btn = document.createElement('button');
     btn.id = 'theme-toggle';
+    btn.type = 'button';
     btn.addEventListener('click', function () {
       applyTheme(getTheme() === 'dark' ? 'light' : 'dark');
     });
-    document.body.appendChild(btn);
+    (document.getElementById('theme-slot') || document.body).appendChild(btn);
     applyTheme(getTheme());
   });
 })();

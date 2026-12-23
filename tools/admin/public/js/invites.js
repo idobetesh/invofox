@@ -78,7 +78,7 @@ export function setupInviteCodesTab() {
   // Load invite codes when tab is activated
   const invitesTab = document.querySelector('[data-tab="invites"]');
   if (invitesTab) {
-    invitesTab.addEventListener('click', () => {
+    invitesTab.addEventListener('admin:activate', () => {
       loadInviteCodes(currentInviteStatus);
     });
   }
@@ -106,7 +106,7 @@ export async function generateInviteCode() {
 
   const generateBtn = document.getElementById('generate-invite-btn');
   generateBtn.disabled = true;
-  generateBtn.innerHTML = '<div class="spinner-small"></div> Generating...';
+  generateBtn.innerHTML = 'Generating...';
 
   try {
     const response = await fetch(`${API_BASE}/invite-codes`, {
@@ -180,11 +180,9 @@ export async function generateInviteCode() {
 export async function loadInviteCodes(status = 'active') {
   const container = document.getElementById('invites-container');
 
+  window.markUpdated('invites-container', null);
   container.innerHTML = `
-    <div class="loading">
-      <div class="spinner-small"></div>
-      <span>Loading invite codes...</span>
-    </div>
+    <div class="skeleton skeleton-table" role="status" aria-label="Loading invite codes"></div>
   `;
 
   try {
@@ -218,6 +216,7 @@ export async function loadInviteCodes(status = 'active') {
     );
 
     renderInviteCodes(codesWithStatus);
+    window.markUpdated('invites-container');
   } catch (error) {
     console.error('Error loading invite codes:', error);
     container.innerHTML = `

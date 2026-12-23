@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <rect width="100%" height="36" rx="9"/>
+  <defs>
+    <g id="row">
+      <rect width="22%" height="13" rx="6.5"/>
+      <rect x="28%" width="17%" height="13" rx="6.5"/>
+      <rect x="52%" width="13%" height="13" rx="6.5"/>
+      <rect x="72%" width="10%" height="13" rx="6.5"/>
+      <rect x="90%" width="10%" height="13" rx="6.5"/>
+    </g>
+  </defs>
+  <use href="#row" y="60"/>
+  <use href="#row" y="114"/>
+  <use href="#row" y="168"/>
+  <use href="#row" y="222"/>
+  <use href="#row" y="276"/>
+</svg>

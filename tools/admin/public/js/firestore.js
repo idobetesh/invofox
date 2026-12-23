@@ -222,7 +222,12 @@ export async function loadCollectionDocuments({ reset = true } = {}) {
     firestoreSortDirection = 'desc';
   }
 
-  showLoading();
+  const results = document.getElementById('documents-container');
+  const controls = document.querySelectorAll('#firestore-tab .controls, #bulk-actions-firestore');
+  controls.forEach(control => {control.inert = true;});
+  window.markUpdated('documents-container', null);
+  results.innerHTML = '<div class="skeleton skeleton-table" role="status" aria-label="Loading documents"></div>';
+  document.getElementById('pagination-firestore').replaceChildren();
   try {
     const response = await fetch(
       `${API_BASE}/firestore/collections/${collectionName}?limit=50${
@@ -232,16 +237,20 @@ export async function loadCollectionDocuments({ reset = true } = {}) {
     );
     const data = await response.json();
 
+    if (!response.ok || !Array.isArray(data.documents)) {
+      throw new Error(data.error || 'Could not load documents');
+    }
     currentFirestoreDocs = data.documents;
     displayFirestoreDocuments(currentFirestoreDocs);
     firestoreCursor = data.nextCursor;
     updateFirestorePagination(data.hasMore);
+    window.markUpdated('documents-container');
 
     document.getElementById('refresh-collection-btn').style.display = 'inline-block';
   } catch (error) {
-    showError('Failed to load documents: ' + error.message);
+    results.textContent = 'Failed to load documents: ' + error.message;
   } finally {
-    hideLoading();
+    controls.forEach(control => {control.inert = false;});
   }
 }
 
