@@ -3,31 +3,42 @@
  * List and correct OCR-processed invoice jobs
  */
 
-import { API_BASE, getAuthHeaders, escapeHtml, isCommittedInvoiceJob, renderJobStatusHtml } from './utils.js';
+import {
+  API_BASE,
+  getAuthHeaders,
+  escapeHtml,
+  isCommittedInvoiceJob,
+  renderJobStatusHtml,
+} from './utils.js';
 import {
   promptAndSaveInvoiceJobAmount,
   promptAndSaveInvoiceJobCorrection,
 } from './invoice-amount-update.js';
 
 let allJobs = [];
+let page = 0;
+const pageSize = 15;
+let loaded = false;
+let loading = false;
 let sortKey = 'createdAt';
 let sortDir = -1; // -1 = desc, 1 = asc
 
 const COLUMNS = [
-  { key: 'createdAt',  label: 'Created' },
-  { key: 'vendorName',  label: 'Vendor' },
+  { key: 'vendorName', label: 'Vendor' },
+  { key: 'chatTitle', label: 'Business' },
+  { key: 'createdAt', label: 'Uploaded' },
   { key: 'totalAmount', label: 'Amount' },
-  { key: 'currency',    label: 'Currency' },
-  { key: 'invoiceDate', label: 'Date' },
-  { key: 'uploaderUsername', label: 'Uploader' },
-  { key: 'chatTitle',   label: 'Chat' },
-  { key: 'status',      label: 'Status' },
-  { key: null,          label: 'File' },
-  { key: null,          label: '' },
+  { key: 'currency', label: 'Currency', detail: true },
+  { key: 'invoiceDate', label: 'Invoice date', detail: true },
+  { key: 'uploaderUsername', label: 'Uploader', detail: true },
+  { key: 'status', label: 'Status' },
+  { key: null, label: 'File' },
+  { key: null, label: '' },
 ];
 
 function toMillis(value) {
   if (!value) return 0;
+  if (value instanceof Date) return value.getTime();
   if (typeof value === 'string') {
     const t = new Date(value).getTime();
     return Number.isNaN(t) ? 0 : t;
@@ -42,10 +53,7 @@ function toMillis(value) {
 function formatDate(isoString) {
   if (!isoString) return '?';
   try {
-    const d =
-      typeof isoString === 'object'
-        ? new Date(toMillis(isoString))
-        : new Date(isoString);
+    const d = typeof isoString === 'object' ? new Date(toMillis(isoString)) : new Date(isoString);
     if (isNaN(d.getTime())) return '?';
     const day = d.getDate().toString().padStart(2, '0');
     const month = (d.getMonth() + 1).toString().padStart(2, '0');
@@ -79,8 +87,13 @@ function setSort(key) {
 
 function getFiltered() {
   const search = document.getElementById('invoice-jobs-search')?.value?.trim().toLowerCase() || '';
-  if (!search) return allJobs;
-  return allJobs.filter(j => {
+  const status = document.getElementById('job-status').value;
+  const days = Number(document.getElementById('job-period').value);
+  const cutoff = Date.now() - days * 86400000;
+  return allJobs.filter((j) => {
+    if (days && toMillis(j.createdAt || j.receivedAt) < cutoff) return false;
+    if (status && j.status !== status) return false;
+    if (!search || j.jobId.toLowerCase().includes(search)) return true;
     return (
       (j.vendorName || '').toLowerCase().includes(search) ||
       (j.uploaderUsername || '').toLowerCase().includes(search) ||
@@ -191,7 +204,59 @@ function renderFileCell(job) {
   `;
 }
 
+function renderStats(jobs) {
+  const series = [
+    ['Matching jobs', 'primary', () => true, 'M5 3h14v18H5z M9 9h6M9 13h6M9 17h3'],
+    [
+      'Processed',
+      'success',
+      (j) => j.status === 'processed',
+      'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 12l3 3 5-6',
+    ],
+    [
+      'Awaiting decision',
+      'warning',
+      (j) => j.status === 'pending_decision',
+      'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
+    ],
+    [
+      'Failed',
+      'danger',
+      (j) => j.status === 'failed',
+      'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v6m0 3v.1',
+    ],
+  ];
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const days = Array.from({ length: 7 }, (_, n) => {
+    const day = new Date(today);
+    day.setDate(today.getDate() - 6 + n);
+    return day.getTime();
+  });
+  document.getElementById('job-stats').innerHTML = series
+    .map(([label, tone, match, path]) => {
+      const subset = jobs.filter(match);
+      const counts = days.map(
+        (start, i) =>
+          subset.filter((job) => {
+            const time = toMillis(job.createdAt || job.receivedAt);
+            return time >= start && time < (days[i + 1] || Infinity);
+          }).length
+      );
+      const peak = Math.max(1, ...counts);
+      const points = counts.map((n, i) => i * 12 + ',' + (26 - (24 * n) / peak)).join(' ');
+      return `<div class="job-stat" style="--tone:var(--${tone})">
+      <span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="${path}"/></svg>${label}</span>
+      <b>${loaded ? subset.length : '—'}</b>
+      ${loaded ? `<svg class="trend" role="img" viewBox="-1 0 74 28"><title>Matching uploads per day, last 7 days: ${counts.join(', ')}</title><polyline points="${points}"/></svg>` : ''}
+    </div>`;
+    })
+    .join('');
+}
+
 function renderTable(jobs) {
+  if (!loaded) return;
+  renderStats(jobs);
   const container = document.getElementById('invoice-jobs-container');
   if (!jobs.length) {
     container.innerHTML = '<div class="empty-state"><p>No invoices found</p></div>';
@@ -200,24 +265,34 @@ function renderTable(jobs) {
 
   const sorted = getSorted(jobs);
 
-  const headerCells = COLUMNS.map(col => {
+  const headerCells = COLUMNS.map((col) => {
     if (!col.key) return `<th>${col.label}</th>`;
-    return `<th style="cursor:pointer;user-select:none;" onclick="window._invoiceSortBy('${col.key}')">${col.label}${sortIcon(col.key)}</th>`;
+    return `<th class="${col.detail ? 'job-detail' : ''}"><button type="button" class="sort-job" data-sort="${col.key}">${col.label}${sortIcon(col.key)}</button></th>`;
   }).join('');
 
-  const rows = sorted.map(j => {
-    const mutedRow = !isCommittedJob(j) ? 'opacity:0.65;' : '';
-    return `
-    <tr data-job-id="${escapeHtml(j.jobId)}" style="${mutedRow}">
-      <td style="white-space:nowrap;font-size:0.8rem;">${formatDate(j.createdAt || j.receivedAt)}</td>
-      <td>${escapeHtml(j.vendorName || (isCommittedJob(j) ? '?' : '—'))}</td>
-      <td>${renderAmountCell(j)}</td>
-      <td>${escapeHtml(j.currency || '')}</td>
-      <td style="white-space:nowrap;font-size:0.8rem;">${formatDate(j.invoiceDate)}</td>
-      <td>${escapeHtml(j.uploaderUsername || '?')}</td>
-      <td>${escapeHtml(j.chatTitle || String(j.chatId || '?'))}</td>
-      <td>${renderJobStatusHtml(j.status, { lastError: j.lastError })}</td>
-      <td>${renderFileCell(j)}</td>
+  page = Math.max(0, Math.min(page, Math.ceil(sorted.length / pageSize) - 1));
+  const start = page * pageSize;
+  const rows = sorted
+    .slice(start, start + pageSize)
+    .map((j) => {
+      const initials = (j.vendorName || '')
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((word) => Array.from(word)[0])
+        .join('')
+        .toUpperCase();
+      return `
+    <tr data-job-id="${escapeHtml(j.jobId)}">
+      <td><div class="vendor-name">${initials ? `<span class="vendor-mark" aria-hidden="true">${escapeHtml(initials)}</span>` : ''}<bdi>${escapeHtml(j.vendorName || (isCommittedJob(j) ? '?' : '—'))}</bdi></div></td>
+      <td><bdi>${escapeHtml(j.chatTitle || String(j.chatId || '?'))}</bdi></td>
+      <td style="white-space:nowrap">${formatDate(j.createdAt || j.receivedAt)}</td>
+      <td><div class="amount-wrap">${renderAmountCell(j)}<small>${escapeHtml(j.currency || '')}</small></div></td>
+      <td class="job-detail">${escapeHtml(j.currency || '')}</td>
+      <td class="job-detail">${formatDate(j.invoiceDate)}</td>
+      <td class="job-detail">${escapeHtml(j.uploaderUsername || '?')}</td>
+      <td>${renderJobStatusHtml(j.status, { lastError: j.lastError, label: j.status?.replaceAll('_', ' ') })}</td>
+      <td class="job-file">${renderFileCell(j)}</td>
       <td>
         <button
           type="button"
@@ -229,16 +304,21 @@ function renderTable(jobs) {
       </td>
     </tr>
   `;
-  }).join('');
+    })
+    .join('');
 
   container.innerHTML = `
-    <div style="overflow-x:auto;">
+    <div class="table-scroll">
       <table class="data-table invoice-jobs-table" style="width:100%;font-size:0.85rem;">
         <thead><tr>${headerCells}</tr></thead>
         <tbody>${rows}</tbody>
       </table>
     </div>
-    <p style="font-size:0.8rem;color:var(--muted);margin-top:0.5rem;">${sorted.length} jobs shown — edit amount inline; use Open/Copy for the stored file</p>
+    <div class="job-footer">
+      <span>${start + 1}–${Math.min(start + pageSize, sorted.length)} of ${sorted.length} matches · ${allJobs.length} loaded</span>
+      <button class="btn btn-secondary" data-page="-1" ${page === 0 ? 'disabled' : ''}>Previous</button>
+      <button class="btn btn-secondary" data-page="1" ${start + pageSize >= sorted.length ? 'disabled' : ''}>Next</button>
+    </div>
   `;
 }
 
@@ -271,6 +351,19 @@ async function saveAmountForJob(jobId, amountRaw, inputEl) {
 }
 
 function handleInvoiceJobsTableClick(event) {
+  const sort = event.target.closest('[data-sort]');
+  if (sort) {
+    page = 0;
+    setSort(sort.dataset.sort);
+    return;
+  }
+  const pager = event.target.closest('[data-page]');
+  if (pager) {
+    page += Number(pager.dataset.page);
+    renderTable(getFiltered());
+    document.getElementById('invoice-jobs-container').scrollIntoView({ block: 'start' });
+    return;
+  }
   const saveBtn = event.target.closest('.save-amount-btn');
   if (saveBtn) {
     const jobId = saveBtn.dataset.jobId;
@@ -294,6 +387,11 @@ function handleInvoiceJobsTableClick(event) {
   const editBtn = event.target.closest('.edit-invoice-btn');
   if (editBtn?.dataset.jobId) {
     openInvoiceEditModal(editBtn.dataset.jobId);
+    return;
+  }
+  const row = event.target.closest('tr[data-job-id]');
+  if (row && !event.target.closest('button, input, a') && !window.getSelection()?.toString()) {
+    openInvoiceEditModal(row.dataset.jobId);
   }
 }
 
@@ -310,12 +408,25 @@ function handleInvoiceJobsTableKeydown(event) {
 }
 
 export async function loadInvoiceJobs() {
-  const chatIdEl = document.getElementById('invoice-jobs-chatid');
+  if (loading) return;
+  const business = document.getElementById('invoice-jobs-chatid');
+  if (!business.reportValidity()) return;
+  window.markUpdated('invoice-jobs-container', null);
+  loading = true;
+  business.disabled = true;
+  loaded = false;
+  document.getElementById('job-stats').innerHTML =
+    '<div class="job-stat" aria-hidden="true"><div class="skeleton skeleton-stat"></div></div>'.repeat(
+      4
+    );
+  const scope = document.getElementById('job-scope');
+  scope.textContent = '';
   const container = document.getElementById('invoice-jobs-container');
 
-  container.innerHTML = '<div class="loading-state"><div class="spinner-small"></div><p>Loading...</p></div>';
+  container.innerHTML =
+    '<div class="skeleton skeleton-table" role="status" aria-label="Loading invoices"></div>';
 
-  const chatId = chatIdEl?.value?.trim();
+  const chatId = business.value.trim();
   const url = chatId
     ? `${API_BASE}/invoice-jobs?chatId=${encodeURIComponent(chatId)}&limit=100`
     : `${API_BASE}/invoice-jobs?limit=100`;
@@ -325,14 +436,33 @@ export async function loadInvoiceJobs() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     allJobs = data.jobs || [];
+    scope.textContent =
+      'Loaded for ' +
+      (chatId ? 'chat ' + chatId : 'all businesses') +
+      ' · Charts show matching uploads over the last 7 days.';
+    const status = document.getElementById('job-status');
+    const previous = status.value;
+    const options = [...new Set(allJobs.map((j) => j.status).filter(Boolean))].sort();
+    status.replaceChildren(
+      new Option('All statuses', ''),
+      ...options.map((s) => new Option(s.replaceAll('_', ' '), s))
+    );
+    if (options.includes(previous)) status.value = previous;
+    loaded = true;
+    page = 0;
     renderTable(getFiltered());
+    window.markUpdated('invoice-jobs-container');
   } catch (err) {
-    container.innerHTML = `<div class="error-state"><p>Failed to load: ${err.message}</p></div>`;
+    container.innerHTML = `<div class="error-state"><p>Failed to load: ${escapeHtml(err.message)}</p></div>`;
+  } finally {
+    business.disabled = false;
+    loading = false;
+    if (!loaded) renderStats([]);
   }
 }
 
 export function openInvoiceEditModal(jobId) {
-  const job = allJobs.find(j => j.jobId === jobId);
+  const job = allJobs.find((j) => j.jobId === jobId);
   if (!job) return;
 
   document.getElementById('edit-job-id').value = jobId;
@@ -457,7 +587,44 @@ export function setupInvoiceJobsTab() {
   saveBtn?.addEventListener('click', saveInvoiceEdit);
 
   // Live search — re-filter without hitting the API
-  searchEl?.addEventListener('input', () => renderTable(getFiltered()));
+  renderStats([]);
+  document.addEventListener('admin:search', ({ detail: { term, add } }) => {
+    if (loading) return;
+    const businesses = [...document.getElementById('job-businesses').options];
+    businesses
+      .filter((option) => (option.text + ' ' + option.value).toLowerCase().includes(term))
+      .slice(0, 5)
+      .forEach((option) =>
+        add(option.text, 'Select business · ' + option.value, () => {
+          document.getElementById('invoice-jobs-chatid').value = option.value;
+          document.getElementById('job-scope').textContent =
+            'Click Load to fetch invoices for ' + option.text + '.';
+          loaded = false;
+          renderStats([]);
+          window.markUpdated('invoice-jobs-container', null);
+          container.replaceChildren();
+          searchEl.value = '';
+          document.getElementById('job-status').value = '';
+          document.getElementById('job-period').value = '';
+        })
+      );
+    if (!loaded) return;
+    allJobs
+      .filter((job) =>
+        [job.vendorName, job.jobId, job.chatTitle].join(' ').toLowerCase().includes(term)
+      )
+      .slice(0, 8)
+      .forEach((job) =>
+        add(job.vendorName || 'Invoice', job.jobId, () => openInvoiceEditModal(job.jobId))
+      );
+  });
+  function filterChanged() {
+    page = 0;
+    renderTable(getFiltered());
+  }
+  searchEl?.addEventListener('input', filterChanged);
+  document.getElementById('job-period').addEventListener('change', filterChanged);
+  document.getElementById('job-status').addEventListener('change', filterChanged);
 
   // Inline amount save, file copy, and row actions
   container?.addEventListener('click', handleInvoiceJobsTableClick);
@@ -472,6 +639,9 @@ export function setupInvoiceJobsTab() {
     }
   });
 
-  // Expose sort handler for inline onclick in dynamically generated table headers
-  window._invoiceSortBy = setSort;
+  document.getElementById('job-details').addEventListener('change', (event) => {
+    document
+      .getElementById('invoice-jobs-tab')
+      .classList.toggle('details-visible', event.target.checked);
+  });
 }

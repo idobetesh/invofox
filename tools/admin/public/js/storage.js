@@ -260,7 +260,12 @@ export async function loadBucketObjects({ reset = true } = {}) {
 
   const prefix = document.getElementById('prefix-filter').value.trim();
 
-  showLoading();
+  const results = document.getElementById('objects-container');
+  const controls = document.querySelectorAll('#storage-tab .controls, #bulk-actions-storage');
+  controls.forEach(control => {control.inert = true;});
+  window.markUpdated('objects-container', null);
+  results.innerHTML = '<div class="skeleton skeleton-table" role="status" aria-label="Loading objects"></div>';
+  document.getElementById('pagination-storage').replaceChildren();
   try {
     const { objects, truncated } = await fetchAllStorageObjectPages(bucketName, prefix);
 
@@ -270,13 +275,14 @@ export async function loadBucketObjects({ reset = true } = {}) {
     storagePageToken = null;
     updateStoragePagination(false);
     updateStorageListHint({ count: objects.length, truncated, prefix });
+    window.markUpdated('objects-container');
 
     document.getElementById('refresh-bucket-btn').style.display = 'inline-block';
   } catch (error) {
-    showError('Failed to load objects: ' + error.message);
+    results.textContent = 'Failed to load objects: ' + error.message;
     console.error('Error loading objects:', error);
   } finally {
-    hideLoading();
+    controls.forEach(control => {control.inert = false;});
   }
 }
 

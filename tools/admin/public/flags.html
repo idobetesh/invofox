@@ -163,24 +163,21 @@
     .back-link { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); text-decoration: none; font-size: 0.9rem; margin-bottom: 20px; transition: var(--transition); }
     .back-link:hover { color: var(--text-primary); }
 
-    @keyframes spin { to { transform: rotate(360deg); } }
-    .spinner {
-      display: inline-block; width: 13px; height: 13px; border-radius: 50%;
-      border: 2px solid rgba(255,255,255,0.3); border-top-color: white;
-      animation: spin 0.55s linear infinite; vertical-align: middle;
-    }
     .toggle-btn.loading { opacity: 0.55; cursor: wait; pointer-events: none; }
     @keyframes toggle-pulse { 0%,100% { opacity: 0.55; } 50% { opacity: 0.85; } }
     .toggle-btn.loading { animation: toggle-pulse 0.6s ease-in-out infinite; }
   </style>
+  <link rel="stylesheet" href="/layout.css">
+  <script src="/freshness.js"></script>
+  <script src="/layout.js" defer></script>
 </head>
 <body>
   <div class="container">
-    <a href="/" class="back-link">← Back to Admin</a>
+
 
     <div class="flags-header">
       <div>
-        <h2>🚩 Feature Flags</h2>
+        <h2>Feature Flags</h2>
         <small>Real-time toggles · Changes propagate in &lt;5s · No redeployment needed</small>
       </div>
     </div>
@@ -229,7 +226,7 @@
     </div>
 
     <div id="flags-list">
-      <div class="empty-state">Loading flags...</div>
+      <div class="skeleton skeleton-table" role="status" aria-label="Loading flags"></div>
     </div>
   </div>
 
@@ -356,12 +353,15 @@
     }
 
     async function loadFlags() {
+      window.markUpdated('flags-list', null);
+      document.getElementById('flags-list').innerHTML = '<div class="skeleton skeleton-table" role="status" aria-label="Loading flags"></div>';
       const includeArchived = document.getElementById('show-archived').checked;
       const list = document.getElementById('flags-list');
       try {
         const { flags } = await api(`?includeArchived=${includeArchived}`);
         allFlags = flags;
         filterFlags();
+        window.markUpdated('flags-list');
       } catch (e) {
         const errDiv = document.createElement('div');
         errDiv.className = 'empty-state';
@@ -479,7 +479,7 @@
 
       const btn = document.getElementById('create-btn');
       btn.disabled = true;
-      btn.innerHTML = '<span class="spinner"></span>';
+      btn.textContent = 'Creating…';
 
       try {
         await api('', {
@@ -534,7 +534,7 @@
 
       const btn = document.querySelector('#edit-modal .btn-primary');
       btn.disabled = true;
-      btn.innerHTML = '<span class="spinner"></span>';
+      btn.textContent = 'Saving…';
 
       try {
         await api(`/${key}`, {
@@ -560,7 +560,7 @@
     async function viewAudit(key) {
       document.getElementById('audit-modal-key').textContent = key;
       const listEl = document.getElementById('audit-list');
-      listEl.innerHTML = '<div style="color:var(--text-muted);padding:16px 0">Loading…</div>';
+      listEl.innerHTML = '<div class="skeleton skeleton-detail" role="status" aria-label="Loading history"></div>';
       openModal('audit-modal');
 
       try {

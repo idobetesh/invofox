@@ -212,7 +212,7 @@ function renderAlertsList(alerts) {
 function renderRecentLlmJobs(jobs) {
   if (!jobs.length) return '<p class="form-hint">No processed invoices in this sample.</p>';
   return `
-    <table class="data-table">
+    <div class="table-scroll"><table class="data-table">
       <thead>
         <tr>
           <th>When</th>
@@ -234,16 +234,11 @@ function renderRecentLlmJobs(jobs) {
           )
           .join('')}
       </tbody>
-    </table>`;
+    </table></div>`;
 }
 
-function renderAlertsData(data, { fetchedAt, fromCache = false } = {}) {
-  const cacheNote = fetchedAt
-    ? `<p class="alerts-cache-note">${fromCache ? 'Showing cached data' : 'Fetched'} · ${formatDate(fetchedAt)} · click <strong>Refresh</strong> to update</p>`
-    : '';
-
+function renderAlertsData(data) {
   return `
-    ${cacheNote}
     ${renderWorkerStatus(data)}
     <h3 class="alerts-section-title">Active alerts</h3>
     ${renderAlertsList(data.alerts || [])}
@@ -266,16 +261,14 @@ function displayCachedAlerts({ markSeen = false } = {}) {
 
   const cached = readCache();
   if (!cached) {
+    window.markUpdated('alerts-container', null);
     container.innerHTML = renderEmptyPrompt();
     setTabBadge(0);
     return;
   }
 
-  container.innerHTML = renderAlertsData(cached.data, {
-    fetchedAt: cached.fetchedAt,
-    fromCache: true,
-  });
-
+  container.innerHTML = renderAlertsData(cached.data);
+  window.markUpdated('alerts-container', cached.fetchedAt, 'Cached');
   if (markSeen) {
     markAlertsSeen(cached.data);
     setTabBadge(0);
@@ -291,12 +284,10 @@ export async function refreshAlerts() {
 
   const refreshBtn = document.getElementById('refresh-alerts-btn');
   if (refreshBtn) refreshBtn.disabled = true;
+  window.markUpdated('alerts-container', null);
 
   container.innerHTML = `
-    <div class="loading-state">
-      <div class="spinner-small"></div>
-      <p>Refreshing alerts...</p>
-    </div>`;
+    <div class="skeleton skeleton-cards" role="status" aria-label="Refreshing alerts"></div>`;
 
   try {
     const res = await fetch(`${API_BASE}/alerts`, getAuthHeaders());
@@ -306,7 +297,8 @@ export async function refreshAlerts() {
     const fetchedAt = new Date().toISOString();
     writeCache(data);
 
-    container.innerHTML = renderAlertsData(data, { fetchedAt, fromCache: false });
+    container.innerHTML = renderAlertsData(data);
+    window.markUpdated('alerts-container', fetchedAt);
 
     if (isAlertsTabActive()) {
       markAlertsSeen(data);
@@ -321,7 +313,8 @@ export async function refreshAlerts() {
         <div class="empty-state" style="color:var(--danger);margin-bottom:1rem">
           Refresh failed: ${escapeHtml(err.message)}
         </div>
-        ${renderAlertsData(cached.data, { fetchedAt: cached.fetchedAt, fromCache: true })}`;
+        ${renderAlertsData(cached.data)}`;
+      window.markUpdated('alerts-container', cached.fetchedAt, 'Cached');
     } else {
       container.innerHTML = `
         <div class="empty-state" style="color:var(--danger)">
@@ -342,7 +335,7 @@ export function setupAlertsTab() {
   }
 
   if (alertsTabBtn) {
-    alertsTabBtn.addEventListener('click', () => {
+    alertsTabBtn.addEventListener('admin:activate', () => {
       displayCachedAlerts({ markSeen: true });
     });
   }

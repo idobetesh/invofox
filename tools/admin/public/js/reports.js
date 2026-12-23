@@ -52,6 +52,7 @@ async function loadReportCustomers() {
     const data = await response.json();
     const customers = Array.isArray(data.customers) ? data.customers : [];
 
+    window.markUpdated('report-customer-select', Date.now(), 'Customers updated');
     if (customers.length === 0) {
       select.innerHTML = '<option value="">No customers found</option>';
       return;
@@ -69,6 +70,10 @@ async function loadReportCustomers() {
       .join('');
 
     select.innerHTML = options;
+    // Reuse the existing read for invoice lookup without another customer query.
+    document.getElementById('job-businesses')?.replaceChildren(
+      ...customers.map(c => new Option(c.name || String(c.chatId), String(c.chatId)))
+    );
   } catch (error) {
     console.error('Failed to load customers for reports:', error);
     select.innerHTML = '<option value="">Failed to load customers</option>';

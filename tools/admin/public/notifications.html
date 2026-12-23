@@ -359,8 +359,6 @@
     }
     .link-modal .lm-insert:hover { opacity: 0.88; }
 
-    .spinner-small { width: 16px; height: 16px; border: 2px solid var(--border); border-top-color: var(--primary); border-radius: 50%; animation: spin 0.7s linear infinite; }
-    @keyframes spin { to { transform: rotate(360deg); } }
 
     .back-link { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); text-decoration: none; font-size: 0.9rem; margin-bottom: 20px; transition: var(--transition); }
     .back-link:hover { color: var(--text-primary); }
@@ -374,12 +372,14 @@
     }
     .refresh-btn:hover { background: var(--bg-hover); color: var(--text-primary); border-color: var(--border-light); }
     .refresh-btn svg { transition: transform 0.4s ease; }
-    .refresh-btn.spinning svg { transform: rotate(360deg); }
   </style>
+  <link rel="stylesheet" href="/layout.css">
+  <script src="/freshness.js"></script>
+  <script src="/layout.js" defer></script>
 </head>
 <body>
   <div class="container">
-    <a href="/" class="back-link">← Back to Admin</a>
+
 
     <div class="page-header">
       <div>
@@ -477,7 +477,7 @@
           <div class="specific-panel" id="specific-panel">
             <input type="search" id="customer-search" placeholder="Search by name or chat ID…" autocomplete="off">
             <div class="customer-list" id="customer-list">
-              <div class="customer-list-empty">Loading customers…</div>
+              <div class="skeleton skeleton-detail" role="status" aria-label="Loading customers"></div>
             </div>
             <div class="selected-count" id="selected-count">0 customers selected</div>
           </div>
@@ -524,10 +524,9 @@
           <path d="M12 20h9"/><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
         </svg>
         Sent History
-        <span id="history-loading" style="display:none"><div class="spinner-small"></div></span>
       </h3>
       <div id="history-container">
-        <div class="history-empty">Loading history…</div>
+        <div class="skeleton skeleton-table" role="status" aria-label="Loading history"></div>
       </div>
     </div>
 
@@ -781,6 +780,7 @@
         );
         filteredCustomers = [...allCustomers];
         renderCustomerList();
+        window.markUpdated('customer-list', Date.now(), 'Customers updated');
       } catch (err) {
         customerList.innerHTML = `<div class="customer-list-empty" style="color:var(--danger)">Failed to load customers</div>`;
       }
@@ -904,9 +904,8 @@
 
     /* ── History ── */
     window.loadHistory = async function() {
-      const loadingEl = document.getElementById('history-loading');
-      loadingEl.style.display = '';
-      refreshBtn.classList.add('spinning');
+      window.markUpdated('history-container', null);
+      document.getElementById('history-container').innerHTML = '<div class="skeleton skeleton-table" role="status" aria-label="Loading history"></div>';
       refreshBtn.disabled = true;
       try {
         const { headers } = getAuthHeaders();
@@ -914,12 +913,11 @@
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         renderHistory(data.broadcasts || []);
+        window.markUpdated('history-container');
       } catch (err) {
         document.getElementById('history-container').innerHTML =
           `<div class="history-empty" style="color:var(--danger)">Failed to load history: ${escapeHtml(err.message)}</div>`;
       } finally {
-        loadingEl.style.display = 'none';
-        refreshBtn.classList.remove('spinning');
         refreshBtn.disabled = false;
       }
     };

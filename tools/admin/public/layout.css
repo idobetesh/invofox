@@ -1,0 +1,773 @@
+/* Shared admin navigation and workspace. Keep form and modal styles page-local. */
+body.admin-shell {
+  --rail: 234px;
+  --pad: clamp(18px, 2.5vw, 40px);
+  --bar: 68px;
+  --muted: var(--text-muted);
+  padding: var(--bar) 0 0 var(--rail);
+  background: var(--bg-secondary);
+}
+html:not([data-theme='light']) body.admin-shell {
+  --bg-secondary: #0e1626;
+  --bg-card: #162236;
+  --border: #29364c;
+  --text-muted: #98a9c3;
+  --nav-bg: #141f32;
+}
+body.embedded-admin {
+  padding: 0;
+  background: transparent;
+}
+.admin-shell > .container,
+.admin-shell > main {
+  padding: 28px var(--pad);
+  max-width: 1680px;
+  margin: auto;
+  min-width: 0;
+}
+.admin-shell .admin-sidebar,
+.admin-shell .admin-bar,
+#page-search {
+  font:
+    14px/1.5 -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  color: var(--text-primary);
+  background: var(--nav-bg, var(--bg-card));
+}
+.admin-sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: var(--rail);
+  z-index: 202;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+}
+.admin-brand,
+.admin-bar,
+.admin-profile,
+#page-search a,
+#page-search form,
+.workspace-heading,
+.invoice-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.admin-brand {
+  min-height: var(--bar);
+  padding: 0 23px;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text-primary);
+  text-decoration: none;
+  letter-spacing: -0.6px;
+  border-bottom: 1px solid var(--border);
+}
+:where(.admin-sidebar, .admin-bar, #page-search, .job-stats) svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+.admin-sidebar .admin-brand svg {
+  width: 31px;
+  height: 31px;
+  color: var(--primary);
+}
+.admin-brand small,
+#open-search kbd,
+#page-search button {
+  line-height: 1.3;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid var(--border-light);
+  padding: 3px 6px;
+  border-radius: 5px;
+}
+.admin-nav {
+  padding: 18px 14px;
+  overflow-y: auto;
+  flex: 1;
+}
+.nav-group {
+  margin: 24px 14px 8px;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  font-weight: 650;
+}
+.admin-nav .tab-button {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin: 2px 0;
+  padding: 11px 14px;
+  position: relative;
+  font: inherit;
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-decoration: none;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.admin-nav svg {
+  color: var(--text-muted);
+}
+.admin-nav a:hover,
+#page-search a:hover,
+#page-search a:focus-visible,
+.quick-links a:hover {
+  background: var(--bg-hover);
+}
+.admin-nav [aria-current],
+.admin-nav [aria-current] svg {
+  color: var(--primary-light);
+}
+.admin-nav [aria-current] {
+  background: color-mix(in srgb, var(--primary) 20%, transparent);
+}
+html[data-theme='light'] .admin-nav [aria-current] {
+  color: var(--primary-dark);
+}
+.admin-nav .tab-alert-badge {
+  margin-left: auto;
+}
+.admin-profile {
+  padding: 19px 24px;
+  border-top: 1px solid var(--border);
+  font-weight: 550;
+}
+.admin-profile small,
+.quick-links span {
+  display: block;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.admin-profile b,
+.vendor-mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--primary-glow);
+  color: var(--primary);
+  font-size: 12px;
+}
+.admin-shell .admin-bar {
+  position: fixed;
+  inset: 0 0 auto var(--rail);
+  height: var(--bar);
+  z-index: 200;
+  padding: 0 var(--pad);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+}
+.admin-bar button,
+#theme-slot #theme-toggle {
+  padding: 8px;
+  position: static;
+  box-shadow: none;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.admin-bar button:hover,
+#theme-slot #theme-toggle:hover {
+  background: var(--bg-hover);
+}
+#nav-section {
+  padding-left: 16px;
+  border-left: 1px solid var(--border);
+}
+#nav-section::after {
+  content: '›';
+  margin-left: 14px;
+}
+#nav-page {
+  color: var(--text-primary);
+  font-weight: 550;
+}
+#open-search {
+  margin-left: auto;
+  border: 1px solid var(--border-light);
+  background: var(--bg-secondary);
+  color: var(--text-muted);
+  width: min(24vw, 280px);
+  gap: 10px;
+  font-size: 13px;
+  padding: 7px 12px;
+}
+#open-search kbd,
+#page-search small {
+  margin-left: auto;
+}
+.live-warning {
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--warning);
+  font-weight: 550;
+  padding: 5px 11px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--warning) 12%, transparent);
+}
+.live-warning::before {
+  content: '●';
+  font-size: 10px;
+  margin-right: 7px;
+}
+#page-search {
+  margin: 12vh auto auto;
+  width: min(94vw, 510px);
+  max-height: 75dvh;
+  padding: 0;
+  border: 1px solid var(--border-light);
+  border-radius: 15px;
+  box-shadow: var(--shadow-lg);
+}
+#page-search::backdrop,
+.drawer-shade {
+  background: rgba(4, 10, 24, 0.6);
+}
+#page-search form {
+  padding: 15px 18px;
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  background: var(--bg-card);
+}
+#page-search input {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  padding: 4px;
+  font-size: 16px;
+  color: inherit;
+  background: none;
+  border: 0;
+}
+#page-search button {
+  cursor: pointer;
+}
+#page-search nav {
+  padding: 10px;
+}
+#page-search a {
+  padding: 10px 12px;
+  text-decoration: none;
+  color: inherit;
+  border-radius: 8px;
+}
+#page-search small {
+  color: var(--text-muted);
+}
+body.compact-nav {
+  --rail: 76px;
+}
+.compact-nav .admin-nav {
+  padding: 16px 10px;
+}
+.compact-nav :is(.admin-brand, .admin-profile, .admin-nav a) {
+  justify-content: center;
+  padding-inline: 0;
+}
+.compact-nav
+  :is(.admin-brand span, .admin-brand small, .admin-profile span, .admin-nav a span:first-of-type) {
+  display: none;
+}
+.compact-nav .nav-group {
+  font-size: 0;
+  border-top: 1px solid var(--border);
+  margin: 14px 6px;
+}
+.compact-nav .tab-alert-badge {
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+.drawer-shade {
+  display: none;
+}
+.admin-shell .card {
+  box-shadow: none;
+}
+.admin-shell .card-header {
+  background: var(--bg-card);
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.admin-shell .card-header h2 {
+  font-size: 19px;
+}
+.admin-shell .card-body {
+  min-width: 0;
+}
+#receipts-tab iframe {
+  display: block;
+  width: 100%;
+  height: calc(100dvh - var(--bar) - 58px);
+  border: none;
+  border-radius: 12px;
+}
+#customers-container,
+#alerts-container,
+#invites-container,
+.admin-shell .table-container {
+  overflow-x: auto;
+}
+.workspace-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 23px;
+}
+.workspace-heading h1,
+.admin-shell .flags-header h2,
+.admin-shell .page-header h2,
+.admin-shell main h1 {
+  font-size: clamp(24px, 2.2vw, 31px) !important;
+  letter-spacing: -0.75px;
+  line-height: 1.3;
+  margin: 0 0 5px;
+}
+.workspace-heading p,
+.job-note {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.quick-title {
+  font-size: 18px;
+  margin: 30px 0 14px;
+}
+.quick-links,
+.job-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.quick-links a,
+.job-stat {
+  padding: 18px 20px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  color: var(--text-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+.quick-links span {
+  margin-top: 6px;
+  font-size: 13px;
+}
+.job-stat {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+.job-stat span {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+.job-stat b {
+  font-size: 29px;
+  line-height: 1.2;
+  letter-spacing: -0.7px;
+}
+.job-stat svg {
+  color: var(--tone);
+}
+
+.invoice-actions select {
+  width: auto;
+}
+.invoice-controls {
+  margin-bottom: 20px;
+}
+.invoice-controls .input-group:first-child {
+  flex: 2;
+}
+.invoice-controls .input-group {
+  min-width: min(190px, 100%);
+}
+.invoice-controls .modern-input,
+.invoice-actions .modern-input {
+  font-size: 14px;
+  min-height: 41px;
+}
+.invoice-jobs-table :is(th, td) {
+  padding: 12px 9px;
+}
+.invoice-jobs-table .status-job {
+  white-space: nowrap;
+}
+.vendor-name,
+.job-footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.vendor-mark {
+  border-radius: 8px;
+}
+.job-footer {
+  margin-top: 16px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.job-footer button:first-of-type {
+  margin-left: auto;
+}
+.job-footer button {
+  padding: 6px 12px;
+}
+@media (max-width: 1150px) {
+  .quick-links,
+  .job-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 850px) {
+  body.admin-shell {
+    padding-left: 0;
+    --pad: 16px;
+    --bar: 58px;
+  }
+  .admin-shell .admin-bar {
+    left: 0;
+    gap: 7px;
+  }
+  .admin-sidebar {
+    display: none;
+  }
+  .menu-open .admin-sidebar {
+    display: flex;
+    width: min(85vw, 260px);
+  }
+  .menu-open .drawer-shade {
+    display: block;
+    position: fixed;
+    inset: 0;
+    border: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 201;
+  }
+  #nav-section,
+  #open-search span,
+  #open-search kbd {
+    display: none;
+  }
+  #open-search {
+    width: auto;
+    background: transparent;
+    border: none;
+    padding: 6px;
+  }
+  .admin-shell > .container,
+  .admin-shell > main {
+    padding-block: 18px;
+  }
+  .admin-shell .card-header {
+    padding: 15px;
+  }
+  .admin-shell .card-header h2 {
+    font-size: 17px;
+  }
+  .admin-shell .card-body {
+    padding: 14px;
+  }
+  .admin-shell .table-container {
+    margin: 0;
+    padding: 0;
+  }
+  .admin-shell .controls .input-group {
+    min-width: 0;
+    width: 100%;
+  }
+  .job-stat {
+    padding: 13px;
+  }
+  .quick-links,
+  .job-stats {
+    gap: 10px;
+  }
+  #nav-page {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+  .admin-bar #theme-toggle {
+    width: 30px;
+  }
+  .admin-shell .controls {
+    align-items: stretch;
+  }
+}
+@media (max-width: 480px) {
+  .quick-links {
+    grid-template-columns: 1fr;
+  }
+  .job-stat span {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .job-stat b {
+    font-size: 23px;
+  }
+  .live-warning {
+    font-size: 10px;
+    padding: 4px 6px;
+  }
+  .admin-bar {
+    padding-inline: 9px !important;
+  }
+}
+.job-stats .job-stat svg.trend {
+  width: min(6vw, 84px);
+  height: 30px;
+}
+#invoice-jobs-container {
+  scroll-margin-top: calc(var(--bar) + 12px);
+}
+.admin-shell .page-header,
+.admin-shell .fmt-toolbar {
+  flex-wrap: wrap;
+}
+.admin-shell .compose-layout > *,
+.admin-shell .page-header > *,
+.admin-shell .compose-layout .form-field {
+  min-width: 0;
+}
+.admin-shell .history-section {
+  overflow-x: auto;
+}
+.admin-shell .invoice-jobs-table .action-btn {
+  background: transparent;
+  color: var(--text-secondary);
+  text-decoration: none;
+  box-shadow: none;
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+}
+.admin-shell .invoice-jobs-table .action-btn:hover {
+  background: var(--primary-glow);
+}
+.admin-shell .invoice-jobs-table .action-btn svg {
+  margin: 0;
+}
+.admin-shell .invoice-jobs-table .status-job {
+  font-weight: 500;
+  font-size: 12px;
+  padding: 5px 9px;
+  border-radius: 20px;
+}
+.invoice-jobs-table .status-job::before {
+  content: '●';
+  font-size: 9px;
+  margin-right: 6px;
+}
+.admin-shell .status-job-failed {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+.admin-shell .status-job-processed {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+}
+.admin-shell .status-job-pending {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 12%, transparent);
+}
+@media (max-width: 1150px) {
+  .admin-shell .compose-layout,
+  .admin-shell main .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .admin-shell .page-header > div {
+    width: 100%;
+  }
+  .card-header,
+  .form-row {
+    flex-wrap: wrap;
+  }
+  .admin-shell .page-header {
+    gap: 12px;
+  }
+  .admin-shell .compose-section {
+    padding: 14px;
+  }
+  .job-stats .job-stat svg.trend {
+    width: 42px;
+  }
+}
+
+/* Keep supporting invoice columns available without crowding the main view. */
+#invoice-jobs-tab:not(.details-visible) .job-detail {
+  display: none;
+}
+.invoice-jobs-table .vendor-name {
+  min-width: 135px;
+  font-weight: 550;
+}
+.invoice-jobs-table td {
+  height: 62px;
+}
+.invoice-jobs-table .vendor-name bdi {
+  overflow-wrap: anywhere;
+}
+.invoice-jobs-table .vendor-mark {
+  font-size: 11px;
+}
+.invoice-jobs-table tbody tr {
+  cursor: pointer;
+}
+.invoice-jobs-table .status-job {
+  text-transform: capitalize;
+}
+.invoice-jobs-table th {
+  white-space: nowrap;
+}
+.invoice-jobs-table .job-file {
+  width: 1%;
+}
+.invoice-jobs-table .amount-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.invoice-jobs-table .amount-wrap small {
+  color: var(--text-muted);
+}
+.details-visible .amount-wrap small {
+  display: none;
+}
+.details-toggle {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-size: 13px;
+  cursor: pointer;
+  color: var(--text-secondary);
+  padding-block: 11px;
+}
+.details-toggle input {
+  accent-color: var(--primary);
+}
+.admin-shell .invoice-controls label {
+  font-weight: 500;
+  font-size: 13px;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.admin-shell .invoice-jobs-table th {
+  text-transform: none;
+  letter-spacing: normal;
+}
+.admin-shell .flag-key {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .admin-shell .flag-card {
+    flex-wrap: wrap;
+  }
+  .admin-shell .flag-actions {
+    flex-wrap: wrap;
+  }
+  .admin-shell .flag-info {
+    min-width: 130px;
+  }
+}
+.sort-job {
+  background: none;
+  color: inherit;
+  border: none;
+  font: inherit;
+  cursor: pointer;
+}
+.job-note:not(:empty) {
+  margin-bottom: 14px;
+}
+#page-search a {
+  overflow-wrap: anywhere;
+}
+#page-search small {
+  text-align: right;
+}
+.admin-shell .admin-nav a:focus-visible,
+.admin-bar button:focus-visible,
+.sort-job:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+.admin-shell .admin-bar .live-warning {
+  cursor: help;
+}
+html[data-theme='light'] .admin-shell .live-warning {
+  color: #92400e;
+}
+html[data-theme='light'] .admin-shell .status-job-pending {
+  color: #92400e;
+}
+html[data-theme='light'] .admin-shell .status-job-processed {
+  color: #04654d;
+}
+
+.data-freshness {
+  display: block;
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Keep filters, pagination and bulk actions outside the scrolling rows. */
+.admin-shell
+  :is(
+    .table-scroll,
+    #customers-container,
+    #documents-container,
+    #objects-container,
+    #history-container
+  ):has(> table) {
+  overflow: auto;
+  max-height: 62vh;
+  max-height: max(190px, 62dvh);
+  scroll-padding-top: 56px;
+}
+.admin-shell table > thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-secondary);
+}
+.admin-shell table > thead th {
+  background-color: var(--bg-secondary);
+}

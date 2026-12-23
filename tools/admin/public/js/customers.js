@@ -17,8 +17,9 @@ let currentOffboardingChatId = null;
  */
 export async function loadCustomers() {
   const container = document.getElementById('customers-container');
+  window.markUpdated('customers-container', null);
   container.innerHTML =
-    '<div class="loading-state"><div class="spinner-small"></div><p>Loading customers...</p></div>';
+    '<div class="skeleton skeleton-table" role="status" aria-label="Loading customers"></div>';
 
   try {
     const response = await fetch(`${API_BASE}/customers`, getAuthHeaders());
@@ -29,6 +30,7 @@ export async function loadCustomers() {
 
     const data = await response.json();
     displayCustomers(data.customers);
+    window.markUpdated('customers-container');
   } catch (error) {
     console.error('Error loading customers:', error);
     container.innerHTML = `<div class="empty-state"><svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg><p>Error loading customers</p></div>`;
@@ -114,7 +116,7 @@ export async function showOffboardingPreview(chatId) {
   const content = document.getElementById('offboard-preview-content');
 
   content.innerHTML =
-    '<div class="loading-state"><div class="spinner-small"></div><p>Scanning customer data...</p></div>';
+    '<div class="skeleton skeleton-detail" role="status" aria-label="Scanning customer data"></div>';
   modal.classList.add('show');
 
   try {
@@ -244,7 +246,7 @@ export async function confirmOffboarding() {
 
   const confirmBtn = document.getElementById('offboard-confirm');
   confirmBtn.disabled = true;
-  confirmBtn.innerHTML = '<div class="spinner-small"></div> Deleting...';
+  confirmBtn.innerHTML = 'Deleting...';
 
   try {
     const response = await fetch(`${API_BASE}/customers/${currentOffboardingChatId}/offboard`, {
@@ -305,7 +307,7 @@ export function setupCustomerManagement() {
   // Load customers when customers tab is activated
   const customersTab = document.querySelector('[data-tab="customers"]');
   if (customersTab) {
-    customersTab.addEventListener('click', () => {
+    customersTab.addEventListener('admin:activate', () => {
       loadCustomers();
     });
   }
