@@ -18,7 +18,16 @@ const PRICE_PER_OUTPUT_TOKEN = 0.0000006; // $0.60 per 1M tokens
 
 let openaiClient: OpenAI | null = null;
 
-function getClient(): OpenAI {
+// Isolate admin previews from the worker singleton and its production credentials.
+interface PreviewOptions {
+  apiKey: string;
+  prompt: string;
+}
+
+function getClient(preview?: PreviewOptions): OpenAI {
+  if (preview) {
+    return new OpenAI({ apiKey: preview.apiKey, maxRetries: 0, timeout: 120_000 });
+  }
   if (!openaiClient) {
     const config = getConfig();
     openaiClient = new OpenAI({
@@ -41,9 +50,10 @@ function bufferToBase64(buffer: Buffer, mimeType: string): string {
 
 export async function extractInvoiceData(
   imageBuffer: Buffer,
-  fileExtension: string
+  fileExtension: string,
+  preview?: PreviewOptions
 ): Promise<ExtractionResult> {
-  const openai = getClient();
+  const openai = getClient(preview);
   const mimeType = getMimeType(fileExtension);
   const imageUrl = bufferToBase64(imageBuffer, mimeType);
 
@@ -58,7 +68,7 @@ export async function extractInvoiceData(
           messages: [
             {
               role: 'system',
-              content: INVOICE_EXTRACTION_PROMPT,
+              content: preview?.prompt ?? INVOICE_EXTRACTION_PROMPT,
             },
             {
               role: 'user',
@@ -136,9 +146,10 @@ export async function extractInvoiceData(
  */
 export async function extractInvoiceDataMulti(
   imageBuffers: Buffer[],
-  fileExtension: string
+  fileExtension: string,
+  preview?: PreviewOptions
 ): Promise<ExtractionResult> {
-  const openai = getClient();
+  const openai = getClient(preview);
   const mimeType = getMimeType(fileExtension);
 
   logger.debug({ imageCount: imageBuffers.length }, 'Sending multiple images to OpenAI');
@@ -179,7 +190,7 @@ export async function extractInvoiceDataMulti(
           messages: [
             {
               role: 'system',
-              content: INVOICE_EXTRACTION_PROMPT,
+              content: preview?.prompt ?? INVOICE_EXTRACTION_PROMPT,
             },
             {
               role: 'user',

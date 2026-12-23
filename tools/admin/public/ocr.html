@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OCR Test · Invofox Admin</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="icon" href="/favicon.png" />
+    <style>
+      main {
+        max-width: 1160px;
+        margin: auto;
+        padding: 36px 5%;
+      }
+      a,
+      #mode {
+        color: var(--primary-light);
+      }
+      h1 {
+        margin: 24px 0 6px;
+      }
+      h2 {
+        font-size: 1rem;
+      }
+      p,
+      small {
+        color: var(--text-secondary);
+        line-height: 1.6;
+      }
+      .columns {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 20px;
+        margin: 24px 0;
+      }
+      section {
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 22px;
+        min-width: 0;
+      }
+      .row {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+      }
+      button,
+      input,
+      textarea {
+        color: inherit;
+        background: var(--bg-secondary);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px;
+        font: inherit;
+      }
+      input,
+      textarea {
+        width: 100%;
+        margin: 10px 0 18px;
+      }
+      textarea,
+      pre {
+        font:
+          13px/1.55 ui-monospace,
+          monospace;
+      }
+      textarea {
+        resize: vertical;
+        min-height: 200px;
+      }
+      button {
+        cursor: pointer;
+        font-size: 14px;
+      }
+      #run {
+        background: #4f46e5;
+        color: white;
+        padding: 12px 22px;
+        font-weight: 600;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+      #status {
+        color: var(--warning);
+        margin-top: 12px;
+      }
+      pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        margin-top: 16px;
+      }
+      #summary {
+        margin-top: 16px;
+        color: var(--primary-light);
+      }
+      @media (max-width: 780px) {
+        .columns {
+          grid-template-columns: 1fr;
+        }
+        main {
+          padding: 20px 4%;
+        }
+      }
+    </style>
+    <script src="/theme.js" defer></script>
+    <script src="/js/ocr.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <a href="/">← Invofox Admin</a>
+      <h1>OCR Test</h1>
+      <p>
+        Try the worker’s invoice prompt or edit a temporary copy. Each run sends the document and
+        prompt to OpenAI and may incur charges. Use redacted samples.
+      </p>
+      <p>
+        Invofox creates no job, file, spreadsheet row or Telegram message. Changes here never update
+        the worker.
+      </p>
+      <form id="login" hidden>
+        <label
+          >Admin password<input type="password" id="password" required autocomplete="off"
+        /></label>
+        <button>Unlock</button>
+      </form>
+      <p id="status" role="status">Loading worker prompt…</p>
+      <div class="columns">
+        <section>
+          <label for="file"><strong>Test document</strong></label>
+          <p><small>JPEG, PNG, WebP, HEIC or PDF (1–5 pages) · 10 MB maximum</small></p>
+          <input type="file" id="file" accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.pdf" disabled />
+          <div class="row">
+            <label for="prompt"
+              ><strong>System prompt</strong> · <small id="mode">Worker default</small></label
+            >
+            <button id="reset" disabled>Restore default</button>
+          </div>
+          <textarea
+            id="prompt"
+            rows="14"
+            maxlength="32000"
+            spellcheck="false"
+            autocomplete="off"
+            disabled
+          ></textarea>
+          <div class="row">
+            <button id="run" disabled>Run OCR</button>
+            <button id="clear">Clear test</button>
+          </div>
+        </section>
+        <section>
+          <h2>Extraction result</h2>
+          <p id="summary" aria-live="polite">
+            Select a document and run OCR to see the extracted fields.
+          </p>
+          <pre id="output"></pre>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

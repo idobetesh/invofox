@@ -21,6 +21,23 @@ This is a powerful local-only admin tool for managing GCP resources. **Use with 
   - Bulk delete with selection
   - Bulk download selected objects as zip (single file downloads directly)
 
+## OCR Test
+
+Install the worker dependencies (`npm ci --prefix services/worker` from the repo
+root). Set `OPENAI_API_KEY` in `tools/admin/.env` and restart the admin server.
+PDF rendering also requires GraphicsMagick and Ghostscript on PATH.
+
+Open **OCR Test** and select a redacted JPEG, PNG, WebP, HEIC or unlocked PDF
+(up to five pages, 10 MB per file). The prompt comes from the local checkout.
+Edit it temporarily or use **Restore default**. Keep the JSON output instructions.
+**Run OCR** sends the images and prompt to OpenAI using the worker extractor.
+Each run may incur charges. The page shows normalized fields, review status,
+token usage and estimated cost using worker pricing.
+
+Invofox keeps the preview in memory and skips ingestion, storage, duplicate
+checks, Sheets and Telegram. Provider data handling still applies. Use
+**Clear test** to remove the selection, draft and result from the page.
+
 ## Security
 
 - ✅ **Local-only**: Runs on `localhost:3000` - never accessible from outside
