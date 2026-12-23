@@ -1575,7 +1575,7 @@ code {
   line-height: 1;
 }
 
-.alert-gemini-card {
+.alert-worker-card {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1585,13 +1585,13 @@ code {
   margin-bottom: 1.25rem;
 }
 
-.alert-gemini-header {
+.alert-worker-header {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.alert-gemini-details {
+.alert-worker-details {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1600,11 +1600,11 @@ code {
   line-height: 1.45;
 }
 
-.alert-gemini-details code {
+.alert-worker-details code {
   font-size: 0.82rem;
 }
 
-.alert-gemini-error-detail {
+.alert-worker-error-detail {
   font-family: ui-monospace, monospace;
   font-size: 0.8rem;
   padding: 8px 10px;
@@ -1670,37 +1670,37 @@ code {
   font-weight: 600;
 }
 
-.alert-gemini-ok {
+.alert-worker-ok {
   border-left: 4px solid var(--success);
   background: color-mix(in srgb, var(--success) 8%, transparent);
 }
 
-.alert-gemini-warn {
+.alert-worker-warn {
   border-left: 4px solid var(--warning);
   background: color-mix(in srgb, var(--warning) 8%, transparent);
 }
 
-.alert-gemini-bad {
+.alert-worker-bad {
   border-left: 4px solid var(--danger);
   background: color-mix(in srgb, var(--danger) 8%, transparent);
 }
 
-.alert-gemini-unknown {
+.alert-worker-unknown {
   border-left: 4px solid var(--muted);
 }
 
-.alert-gemini-label {
+.alert-worker-label {
   font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--text-secondary);
 }
 
-.alert-gemini-value {
+.alert-worker-value {
   font-weight: 600;
 }
 
-.alert-gemini-meta {
+.alert-worker-meta {
   font-size: 0.8rem;
   color: var(--text-secondary);
 }

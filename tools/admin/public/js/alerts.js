@@ -23,27 +23,6 @@ function severityIcon(severity) {
   return '<svg class="icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>';
 }
 
-function humanizeErrorCode(code) {
-  const map = {
-    model_not_found: 'Model not found (deprecated or wrong GEMINI_MODEL)',
-    rate_limit: 'Rate limit / quota',
-    auth: 'API key / auth failure',
-    json_parse: 'Invalid JSON from Gemini',
-    empty_response: 'Empty Gemini response',
-    health_endpoint_legacy: 'Old worker — redeploy for Gemini monitoring',
-  };
-  return map[code] || code || 'unknown';
-}
-
-function geminiStatusLabel(gemini) {
-  if (!gemini) return 'No data';
-  if (gemini.status === 'ok') return `Healthy — ${gemini.model || 'unknown model'}`;
-  if (gemini.status === 'unconfigured') return 'Not configured (no GEMINI_API_KEY)';
-  if (gemini.status === 'unknown') return 'Not reporting (old worker deploy)';
-  const err = humanizeErrorCode(gemini.errorCode);
-  return `Unavailable — ${err}`;
-}
-
 /** Stable fingerprint for "have I seen these alerts?" */
 function computeAlertSignature(data) {
   if (!data) return '';
@@ -57,7 +36,7 @@ function readCache() {
     const raw = localStorage.getItem(CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (!parsed?.data) return null;
+    if (!parsed?.data?.worker?.status) return null;
     return parsed;
   } catch {
     return null;
@@ -138,82 +117,42 @@ function isAlertsTabActive() {
   return document.getElementById('alerts-tab')?.classList.contains('active');
 }
 
-function renderStatsRow(stats) {
-  if (!stats) return '';
+function renderWorkerStatus({ worker, llmStats: stats }) {
+  const [label, tone] = {
+    healthy: ['Healthy', 'ok'],
+    unhealthy: ['Unhealthy', 'bad'],
+    unknown: ['Status unknown', 'warn'],
+    unconfigured: ['URL not configured', 'unknown'],
+    unreachable: ['Check failed', 'bad'],
+  }[worker.status];
+  const cards = [
+    ['Jobs scanned', stats.scannedJobs],
+    ['Processed', stats.processedCount],
+    ['OCR failures · 7 days', stats.ocrFailed],
+    ['OCR awaiting retry · 7 days', stats.ocrRetries],
+  ];
   return `
+    <div class="alert-worker-card alert-worker-${tone}">
+      <div class="alert-worker-header">
+        <span class="alert-worker-label">Invoice worker</span>
+        <span class="alert-worker-value">${label}</span>
+      </div>
+      <div class="alert-worker-details">
+        ${worker.version ? '<div>Version <code>' + escapeHtml(worker.version) + '</code></div>' : ''}
+        <div>Invoice OCR uses OpenAI. Worker health does not test the OpenAI API.</div>
+        <div>${stats.openaiCount} processed jobs recorded OpenAI. ${stats.lastOpenAiAt ? 'Most recent created ' + formatDate(stats.lastOpenAiAt) : 'No OpenAI results in this sample.'}</div>
+        <div>Based on up to 150 newest jobs. Failures and retries use the last update within seven days.</div>
+      </div>
+    </div>
     <div class="alerts-stats-row">
-      <div class="alerts-stat-card">
-        <span class="alerts-stat-value">${stats.openaiCount}</span>
-        <span class="alerts-stat-label">OpenAI (recent)</span>
-      </div>
-      <div class="alerts-stat-card">
-        <span class="alerts-stat-value">${stats.geminiCount}</span>
-        <span class="alerts-stat-label">Gemini (recent)</span>
-      </div>
-      <div class="alerts-stat-card">
-        <span class="alerts-stat-value">${stats.openAiStreak}</span>
-        <span class="alerts-stat-label">OpenAI streak</span>
-      </div>
-      <div class="alerts-stat-card">
-        <span class="alerts-stat-value">${stats.processedCount}</span>
-        <span class="alerts-stat-label">Jobs scanned</span>
-      </div>
-    </div>`;
-}
-
-function renderGeminiStatus(data) {
-  const { gemini, workerConfigured, workerReachable, workerVersion, diagnostics } = data;
-
-  if (!workerConfigured) {
-    return `
-      <div class="alert-gemini-card alert-gemini-unknown">
-        <span class="alert-gemini-label">Production worker</span>
-        <span class="alert-gemini-value">Not monitored — set WORKER_URL in .env</span>
-      </div>`;
-  }
-
-  const cls = !workerReachable
-    ? 'alert-gemini-bad'
-    : gemini?.status === 'ok'
-      ? 'alert-gemini-ok'
-      : gemini?.status === 'unconfigured'
-        ? 'alert-gemini-warn'
-        : 'alert-gemini-bad';
-
-  const details = [];
-  if (diagnostics?.workerUrl) {
-    details.push(`<div><strong>Worker URL:</strong> <code>${escapeHtml(diagnostics.workerUrl)}</code></div>`);
-  }
-  details.push(`<div><strong>Reachable:</strong> ${workerReachable ? 'Yes' : 'No'}</div>`);
-  if (workerVersion) {
-    details.push(`<div><strong>Worker version:</strong> <code>${escapeHtml(workerVersion)}</code></div>`);
-  }
-  if (gemini) {
-    details.push(`<div><strong>Status:</strong> ${escapeHtml(geminiStatusLabel(gemini))}</div>`);
-    if (gemini.model) details.push(`<div><strong>Model:</strong> <code>${escapeHtml(gemini.model)}</code></div>`);
-    if (gemini.errorCode) details.push(`<div><strong>Issue:</strong> ${escapeHtml(humanizeErrorCode(gemini.errorCode))}</div>`);
-    if (gemini.errorMessage) details.push(`<div class="alert-gemini-error-detail">${escapeHtml(gemini.errorMessage)}</div>`);
-    if (gemini.checkedAt) details.push(`<div><strong>Last checked:</strong> ${formatDate(gemini.checkedAt)}</div>`);
-  }
-
-  return `
-    <div class="alert-gemini-card ${cls}">
-      <div class="alert-gemini-header">
-        <span class="alert-gemini-label">Gemini (production worker)</span>
-        <span class="alert-gemini-value">${escapeHtml(gemini ? geminiStatusLabel(gemini) : workerReachable ? 'No Gemini data' : 'Unreachable')}</span>
-      </div>
-      <div class="alert-gemini-details">${details.join('')}</div>
-    </div>`;
-}
-
-function renderRecommendedActions(actions) {
-  if (!actions?.length) return '';
-  return `
-    <div class="alerts-actions-box">
-      <h3 class="alerts-section-title">What to do</h3>
-      <ul class="alerts-actions-list">
-        ${actions.map((a) => `<li>${escapeHtml(a)}</li>`).join('')}
-      </ul>
+      ${cards
+        .map(
+          ([name, value]) => `<div class="alerts-stat-card">
+        <span class="alerts-stat-value">${value}</span>
+        <span class="alerts-stat-label">${name}</span>
+      </div>`
+        )
+        .join('')}
     </div>`;
 }
 
@@ -228,7 +167,7 @@ function renderAlertsList(alerts) {
         <svg class="icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:32px;height:32px;color:var(--success)">
           <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
         </svg>
-        <p><strong>All clear</strong> — no critical or warning alerts.</p>
+        <p>No critical or warning alerts in this sample.</p>
       </div>`;
   } else {
     html += `
@@ -270,30 +209,9 @@ function renderAlertsList(alerts) {
   return html;
 }
 
-function providerBadge(provider, fallbackFrom) {
-  const p = provider || 'unknown';
-  const color =
-    p === 'gemini' ? 'var(--success)' : p === 'openai' ? 'var(--warning)' : 'var(--muted)';
-  const suffix = fallbackFrom === 'gemini' ? ' (fallback)' : '';
-  return `<span style="font-size:0.75rem;padding:2px 8px;border-radius:12px;background:${color}20;color:${color};">${escapeHtml(p + suffix)}</span>`;
-}
-
-function renderRecentLlmJobs(jobs, stats) {
-  if (!jobs?.length) {
-    return '<p class="form-hint" style="margin:0">No processed invoice jobs with LLM metadata in Firestore yet.</p>';
-  }
-
-  const hint =
-    stats?.unknownProviderCount > 0
-      ? `<p class="form-hint">${stats.unknownProviderCount} of ${stats.processedCount} processed jobs in the last ${stats.scannedJobs} scanned have no LLM provider in Firestore — check the admin Google Sheet or redeploy the worker.</p>`
-      : stats?.lastOpenAiAt && !stats?.lastGeminiAt
-        ? `<p class="form-hint">Last OpenAI job: ${formatDate(stats.lastOpenAiAt)}. No Gemini jobs in the last ${stats.scannedJobs} scanned jobs.</p>`
-        : stats?.lastGeminiAt
-          ? `<p class="form-hint">Last Gemini: ${formatDate(stats.lastGeminiAt)} · Last OpenAI: ${formatDate(stats.lastOpenAiAt) || '—'}</p>`
-          : '';
-
+function renderRecentLlmJobs(jobs) {
+  if (!jobs.length) return '<p class="form-hint">No processed invoices in this sample.</p>';
   return `
-    ${hint}
     <div class="table-scroll"><table class="data-table">
       <thead>
         <tr>
@@ -301,7 +219,6 @@ function renderRecentLlmJobs(jobs, stats) {
           <th>Vendor</th>
           <th>Chat</th>
           <th>LLM</th>
-          <th>Fallback reason</th>
         </tr>
       </thead>
       <tbody>
@@ -312,39 +229,7 @@ function renderRecentLlmJobs(jobs, stats) {
             <td>${formatDate(j.createdAt)}</td>
             <td>${escapeHtml(j.vendorName || '?')}</td>
             <td>${escapeHtml(j.chatTitle || j.jobId)}</td>
-            <td>${providerBadge(j.llmProvider, j.llmFallbackFrom)}</td>
-            <td class="alert-reason-cell" title="${escapeHtml(j.llmFallbackReason || '')}">${escapeHtml(j.llmFallbackReason ? j.llmFallbackReason.slice(0, 100) + (j.llmFallbackReason.length > 100 ? '…' : '') : '—')}</td>
-          </tr>`
-          )
-          .join('')}
-      </tbody>
-    </table></div>`;
-}
-
-function renderFallbacksTable(fallbacks) {
-  if (!fallbacks.length) {
-    return `<p class="form-hint" style="margin:0">No explicit fallback records yet. Jobs processed before the latest worker deploy won't have <code>llmFallbackReason</code> — check the table above for OpenAI usage.</p>`;
-  }
-
-  return `
-    <div class="table-scroll"><table class="data-table">
-      <thead>
-        <tr>
-          <th>When</th>
-          <th>Vendor</th>
-          <th>Chat</th>
-          <th>Reason</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${fallbacks
-          .map(
-            (f) => `
-          <tr>
-            <td>${formatDate(f.createdAt || f.receivedAt)}</td>
-            <td>${escapeHtml(f.vendorName || '?')}</td>
-            <td>${escapeHtml(f.chatTitle || String(f.jobId))}</td>
-            <td class="alert-reason-cell">${escapeHtml(f.fallbackReason || 'Gemini failed → OpenAI')}</td>
+            <td>${escapeHtml(j.llmProvider || 'Unknown')}</td>
           </tr>`
           )
           .join('')}
@@ -354,15 +239,11 @@ function renderFallbacksTable(fallbacks) {
 
 function renderAlertsData(data) {
   return `
-    ${renderGeminiStatus(data)}
-    ${renderStatsRow(data.llmStats)}
-    ${renderRecommendedActions(data.diagnostics?.recommendedActions)}
+    ${renderWorkerStatus(data)}
     <h3 class="alerts-section-title">Active alerts</h3>
     ${renderAlertsList(data.alerts || [])}
     <h3 class="alerts-section-title" style="margin-top:1.5rem">Recent invoice LLM usage</h3>
-    ${renderRecentLlmJobs(data.recentLlmJobs || [], data.llmStats)}
-    <h3 class="alerts-section-title" style="margin-top:1.5rem">Recorded Gemini fallbacks</h3>
-    ${renderFallbacksTable(data.recentFallbacks || [])}
+    ${renderRecentLlmJobs(data.recentLlmJobs || [])}
   `;
 }
 
