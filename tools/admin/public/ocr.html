@@ -122,6 +122,53 @@
           transform: translateY(-6px);
         }
       }
+      #drop-zone.has-files {
+        padding: 10px;
+        margin-bottom: 10px;
+        gap: 2px;
+      }
+      #documents:not(:empty) {
+        display: grid;
+        gap: 8px;
+        margin-bottom: 20px;
+        max-height: 252px;
+        overflow: auto;
+      }
+      #documents button {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        min-width: 0;
+        text-align: start;
+      }
+      #documents button[aria-pressed="true"] {
+        border-color: var(--primary);
+        background: color-mix(in srgb, var(--primary) 9%, var(--bg-card));
+      }
+      #documents button[aria-pressed="true"]::after {
+        content: "✓";
+        color: var(--primary);
+        margin-inline-start: auto;
+        font-size: 20px;
+      }
+      #documents bdi { overflow-wrap: anywhere; }
+      #documents small { display: block; }
+      .doc-thumb {
+        display: grid;
+        place-items: center;
+        flex: none;
+        width: 42px;
+        height: 52px;
+        border-radius: 5px;
+        color: var(--primary);
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        font-size: 11px;
+        font-weight: 700;
+        clip-path: polygon(0 0, 70% 0, 100% 24%, 100% 100%, 0 100%);
+      }
+      .doc-thumb.pdf { color: var(--danger); }
+      img.doc-thumb { clip-path: none; object-fit: cover; }
       #file {
         position: absolute;
         inset: 0;
@@ -251,9 +298,9 @@
       <div class="columns">
         <section>
           <label for="file"><strong>Test document</strong></label>
-          <p><small>JPEG, PNG, WebP, HEIC or PDF (1–5 pages) · 10 MB maximum</small></p>
+          <p><small>JPEG, PNG, WebP, HEIC or PDF (1–5 pages) · 10 MB per file</small></p>
           <label id="drop-zone">
-            <input type="file" id="file" accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.pdf" disabled />
+            <input type="file" multiple id="file" accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.pdf" disabled />
             <span>
               <svg class="upload-icon" width="23" height="23" viewBox="0 0 24 24" fill="none"
                 stroke="currentColor" stroke-width="2" stroke-linecap="round"
@@ -261,8 +308,9 @@
                 <path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
               </svg><strong id="selection" aria-live="polite">Drop a document here</strong>
             </span>
-            <small>or click to browse</small>
+            <small id="browse">or click to browse</small>
           </label>
+          <div id="documents" role="group" aria-label="Select a document for OCR"></div>
           <div class="row">
             <label for="prompt"
               ><strong>System prompt</strong> · <small id="mode">Worker default</small></label

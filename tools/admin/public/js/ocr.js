@@ -25,10 +25,21 @@ function update() {
   el('prompt').disabled = busy || !original;
   picker.disabled = busy || !original;
   zone.classList.toggle('awaiting-file', !picker.disabled && !picker.files.length);
-  el('selection').textContent = el('file').files[0]?.name || 'Drop a document here';
+  const count = picker.files.length;
+  zone.classList.toggle('has-files', count > 0);
+  el('selection').textContent = count
+    ? count === 1
+      ? '1 document selected'
+      : count + ' documents · OCR runs on the checked file only'
+    : 'Drop a document here';
+  el('browse').textContent = count ? 'Drop or browse to replace' : 'or click to browse';
+  for (const [index, button] of Array.from(el('documents').children).entries()) {
+    button.disabled = busy;
+    button.setAttribute('aria-pressed', String(index === selectedIndex));
+  }
   el('clear').disabled = busy;
   el('run').disabled = busy || !configured || !draft.trim() || !el('file').files.length;
-  el('run').textContent = busy ? 'Extracting…' : 'Run OCR';
+  el('run').textContent = busy ? 'Extracting…' : count > 1 ? 'Run OCR on selected file' : 'Run OCR';
 }
 
 async function loadPrompt() {
@@ -117,17 +128,67 @@ el('login').onsubmit = (event) => {
 const picker = el('file');
 const zone = el('drop-zone');
 
-function selectDocument(files) {
-  const file = files[0];
-  let error = '';
-  if (files.length !== 1) error = 'Choose one document at a time.';
-  else if (!file.size || file.size > 10 * 1024 * 1024)
-    error = 'Choose a nonempty file up to 10 MB.';
-  else if (!/\.(jpe?g|png|webp|heic|heif|pdf)$/i.test(file.name))
-    error = 'Choose a supported image or PDF.';
+let selectedIndex = 0;
 
+function clearCards() {
+  selectedIndex = 0;
+  for (const image of el('documents').querySelectorAll('img')) URL.revokeObjectURL(image.src);
+  el('documents').replaceChildren();
+}
+
+function documentCard(file, index) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  const format = file.name.split('.').pop().toUpperCase();
+  const icon = document.createElement('span');
+  icon.className = format === 'PDF' ? 'doc-thumb pdf' : 'doc-thumb';
+  icon.textContent = format;
+  icon.setAttribute('aria-hidden', 'true');
+  if (['PNG', 'JPG', 'JPEG', 'WEBP'].includes(format)) {
+    const image = document.createElement('img');
+    image.className = 'doc-thumb';
+    image.alt = '';
+    image.loading = 'lazy';
+    image.onerror = () => {
+      URL.revokeObjectURL(image.src);
+      image.replaceWith(icon);
+    };
+    image.src = URL.createObjectURL(file);
+    button.append(image);
+  } else button.append(icon);
+  const info = document.createElement('span');
+  const name = document.createElement('bdi');
+  name.textContent = file.name;
+  const size = document.createElement('small');
+  size.textContent =
+    format +
+    ' · ' +
+    (file.size < 1048576
+      ? Math.ceil(file.size / 1024) + ' KB'
+      : (file.size / 1048576).toFixed(1) + ' MB');
+  info.append(name, size);
+  button.append(info);
+  button.onclick = () => {
+    if (selectedIndex === index) return;
+    selectedIndex = index;
+    clearResult();
+  };
+  return button;
+}
+
+function selectDocument(files) {
+  clearCards();
+  const batch = Array.from(files);
+  let error = '';
+  if (batch.some((file) => !file.size || file.size > 10 * 1024 * 1024))
+    error = 'Each file must be nonempty and up to 10 MB.';
+  else if (batch.some((file) => !/\.(jpe?g|png|webp|heic|heif|pdf)$/i.test(file.name)))
+    error = 'Choose supported images or PDFs only.';
   if (error) picker.value = '';
-  else picker.files = files;
+  else {
+    picker.files = files;
+    batch.forEach((file, index) => el('documents').append(documentCard(file, index)));
+  }
   clearResult();
   if (error) el('status').textContent = error;
 }
@@ -151,12 +212,13 @@ el('reset').onclick = () => {
   clearResult();
 };
 el('clear').onclick = () => {
-  el('file').value = '';
+  clearCards();
+  picker.value = '';
   el('reset').click();
   clearResult();
 };
 el('run').onclick = async () => {
-  const file = el('file').files[0];
+  const file = picker.files[selectedIndex];
   clearResult();
   busy = true;
   update();
@@ -190,7 +252,8 @@ el('run').onclick = async () => {
   }
 };
 window.addEventListener('pagehide', () => {
-  el('file').value = '';
+  clearCards();
+  picker.value = '';
   el('prompt').value = original;
   clearResult();
 });

@@ -354,9 +354,12 @@ async function testNavigation() {
               currency: 'ILS',
             },
           };
+          assert.equal(await page.locator('#documents button').count(), 1);
+          const requests = [];
           const response = Promise.withResolvers();
           await page.route('http://admin.test/api/ocr-preview', async (route) => {
             if (route.request().method() !== 'POST') return route.fallback();
+            requests.push(route.request().postDataJSON().file);
             await response.promise;
             return route.fulfill({ json: preview });
           });
@@ -393,6 +396,39 @@ async function testNavigation() {
           await page.click('#clear');
           assert(await page.isHidden('#results'));
           assert.equal(await page.textContent('#output'), '');
+          assert.equal(await page.locator('#documents button').count(), 0);
+          const before = requests.length;
+          await page.locator('#drop-zone').evaluate((zone) => {
+            const transfer = new DataTransfer();
+            transfer.items.add(
+              new File(['demo'], 'Simplebooking.pdf', { type: 'application/pdf' })
+            );
+            const png = atob(
+              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='
+            );
+            transfer.items.add(
+              new File([Uint8Array.from(png, (c) => c.charCodeAt(0))], 'receipt.png', {
+                type: 'image/png',
+              })
+            );
+            zone.dispatchEvent(
+              new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true })
+            );
+          });
+          const cards = page.locator('#documents button');
+          assert.equal(await cards.count(), 2);
+          assert.equal(await cards.first().getAttribute('aria-pressed'), 'true');
+          await page.waitForSelector('#documents img');
+          await shot('ocr-files');
+          await cards.last().click();
+          assert.equal(requests.length, before);
+          await page.click('#run');
+          await page.waitForSelector('#results');
+          assert.equal(requests.length, before + 1);
+          assert(requests.at(-1).startsWith('iVBOR'));
+          await cards.first().click();
+          assert(await page.isHidden('#results'));
+          await page.click('#clear');
           assert.equal(await hint(), 'upload-hint');
           assert(await page.isDisabled('#run'));
         }
