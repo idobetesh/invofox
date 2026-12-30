@@ -322,7 +322,11 @@ async function testNavigation() {
           const hint = () =>
             page.locator('#drop-zone').evaluate((el) => getComputedStyle(el).animationName);
           assert.equal(await hint(), 'upload-hint');
+          const icon = page.locator('#drop-zone .upload-icon');
+          const lift = () => icon.evaluate((el) => getComputedStyle(el).animationName);
+          assert.equal(await lift(), 'upload-lift');
           await page.emulateMedia({ reducedMotion: 'reduce' });
+          assert.equal(await lift(), 'none');
           assert.equal(await hint(), 'none');
           await page.emulateMedia({ reducedMotion: 'no-preference' });
           await page.setInputFiles('#file', {
@@ -331,6 +335,7 @@ async function testNavigation() {
             buffer: Buffer.from('fake'),
           });
           assert(await page.isEnabled('#run'));
+          assert(await icon.isHidden());
           assert.equal(await hint(), 'none');
           await page.click('#clear');
           assert.equal(await hint(), 'upload-hint');

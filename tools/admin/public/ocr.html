@@ -88,15 +88,38 @@
         border-radius: 12px;
         background: var(--bg-secondary);
       }
+      #drop-zone.awaiting-file {
+        border-color: color-mix(in srgb, var(--primary) 70%, var(--border-light));
+        background: color-mix(in srgb, var(--primary) 6%, var(--bg-secondary));
+      }
+      .upload-icon {
+        display: none;
+        color: var(--primary);
+        margin-inline-end: 8px;
+        vertical-align: middle;
+        pointer-events: none;
+      }
+      .awaiting-file .upload-icon {
+        display: inline-block;
+      }
       @media (prefers-reduced-motion: no-preference) {
         #drop-zone.awaiting-file:not(.dragging, :focus-within, :hover) {
-          animation: upload-hint 2.3s ease-in-out 2;
+          animation: upload-hint 1.6s ease-in-out 3;
+        }
+        #drop-zone.awaiting-file:not(.dragging, :focus-within, :hover) .upload-icon {
+          animation: upload-lift 1.6s ease-in-out 3;
         }
       }
       @keyframes upload-hint {
         50% {
-          border-color: color-mix(in srgb, var(--primary) 65%, var(--border-light));
-          box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 10%, transparent);
+          border-color: var(--primary);
+          background-color: color-mix(in srgb, var(--primary) 21%, var(--bg-secondary));
+          box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary) 18%, transparent);
+        }
+      }
+      @keyframes upload-lift {
+        50% {
+          transform: translateY(-6px);
         }
       }
       #file {
@@ -189,7 +212,13 @@
           <p><small>JPEG, PNG, WebP, HEIC or PDF (1–5 pages) · 10 MB maximum</small></p>
           <label id="drop-zone">
             <input type="file" id="file" accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.pdf" disabled />
-            <strong id="selection" aria-live="polite">Drop a document here</strong>
+            <span>
+              <svg class="upload-icon" width="23" height="23" viewBox="0 0 24 24" fill="none"
+                stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
+              </svg><strong id="selection" aria-live="polite">Drop a document here</strong>
+            </span>
             <small>or click to browse</small>
           </label>
           <div class="row">
