@@ -153,3 +153,15 @@ test('does not accept an unverified Rav-Kav image even when the numbers add up',
     extraction: { chargeVerified: false, total_amount: 230.51 },
   });
 });
+
+test('limits repeated uploads before OCR while keeping prompt reads available', async () => {
+  const first = await post('').expect(400);
+  expect(first.headers['ratelimit-limit']).toBe('30');
+  for (let remaining = Number(first.headers['ratelimit-remaining']); remaining > 0; remaining--) {
+    await post('').expect(400);
+  }
+  const blocked = await post().expect(429);
+  expect(blocked.headers['retry-after']).toBeDefined();
+  expect(mockFetch).not.toHaveBeenCalled();
+  await request(server).get('/preview').set(headers).expect(200);
+});

@@ -1,3 +1,4 @@
+import { rateLimit } from 'express-rate-limit';
 import { verifyCharge } from '../../../../services/worker/src/services/rav-kav-charge';
 import express from 'express';
 import {
@@ -56,7 +57,16 @@ function imageType(data: Buffer) {
   return null;
 }
 
-ocrPreview.post('/', express.json({ limit: '14mb', inflate: false }), async (req, res) => {
+const previewLimit = rateLimit({
+  windowMs: 60_000,
+  limit: 30,
+  standardHeaders: 'draft-6',
+  legacyHeaders: false,
+  message: { error: 'OCR preview limit reached. Try again in a minute.' },
+});
+const parseUpload = express.json({ limit: '14mb', inflate: false });
+
+ocrPreview.post('/', previewLimit, parseUpload, async (req, res) => {
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) {
     return res
