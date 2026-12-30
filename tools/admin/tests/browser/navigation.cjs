@@ -337,7 +337,52 @@ async function testNavigation() {
           assert(await page.isEnabled('#run'));
           assert(await icon.isHidden());
           assert.equal(await hint(), 'none');
+          const preview = {
+            decision: 'Accepted',
+            pages: 1,
+            usage: { totalTokens: 27320, costUSD: 0.004143 },
+            extraction: {
+              is_invoice: true,
+              vendor_name: 'רב-קו',
+              invoice_number: 'DEMO-008',
+              invoice_date: '2026-12-30',
+              category: 'Transport',
+              confidence: 0.9,
+              subtotal: 169.49,
+              vat_amount: 30.51,
+              total_amount: 200,
+              currency: 'ILS',
+            },
+          };
+          await page.route('http://admin.test/api/ocr-preview', (route) =>
+            route.request().method() === 'POST'
+              ? route.fulfill({ json: preview })
+              : route.fallback()
+          );
+          await page.click('#run');
+          await page.waitForSelector('#results');
+          assert.equal(await page.innerText('#tokens'), '27,320');
+          assert.equal(await page.innerText('#cost'), '$0.004143');
+          assert.equal(await page.innerText('.total dd'), '200.00 ILS');
+          await shot('ocr-results');
+          await page.click('#json summary');
+          assert.deepEqual(JSON.parse(await page.innerText('#output')), preview.extraction);
+          await page.setViewportSize({ width: 375, height: 820 });
+          await fits('OCR result');
+          await page.setViewportSize({ width: 1440, height: 900 });
+          preview.decision = 'Needs review';
+          preview.extraction.vat_amount = 0;
+          await page.click('#run');
+          await page.waitForSelector('#decision[data-state="Needs review"]');
+          assert((await page.innerText('#fields')).includes('0.00 ILS'));
+          preview.decision = 'Rejected';
+          preview.extraction = { is_invoice: false, rejection_reason: '<sample>' };
+          await page.click('#run');
+          await page.waitForSelector('#decision[data-state="Rejected"]');
+          assert((await page.innerText('#fields')).includes('<sample>'));
           await page.click('#clear');
+          assert(await page.isHidden('#results'));
+          assert.equal(await page.textContent('#output'), '');
           assert.equal(await hint(), 'upload-hint');
           assert(await page.isDisabled('#run'));
         }

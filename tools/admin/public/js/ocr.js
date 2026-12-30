@@ -47,7 +47,61 @@ async function loadPrompt() {
   }
 }
 
+function showResult({ decision, pages, usage, extraction }) {
+  el('decision').dataset.state = decision;
+  el('decision').textContent = 'Worker · ' + decision;
+  el('pages').textContent = pages;
+  el('tokens').textContent = usage.totalTokens.toLocaleString('en-US');
+  el('cost').textContent = '$' + usage.costUSD.toFixed(6);
+
+  const money = (amount) =>
+    amount == null
+      ? null
+      : [
+          amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 }),
+          extraction.currency,
+        ]
+          .filter(Boolean)
+          .join(' ');
+  const fields = [
+    ['Reason', extraction.rejection_reason],
+    ['Vendor', extraction.vendor_name],
+    ['Invoice number', extraction.invoice_number],
+    ['Invoice date', extraction.invoice_date],
+    ['Category', extraction.category],
+    [
+      'Confidence',
+      extraction.confidence == null ? null : Math.round(extraction.confidence * 100) + '%',
+    ],
+    ['Subtotal', money(extraction.subtotal)],
+    ['VAT', money(extraction.vat_amount)],
+    ['Total', money(extraction.total_amount)],
+  ];
+  for (const [label, value] of fields) {
+    if (!value && (label === 'Reason' || !extraction.is_invoice)) continue;
+    const row = document.createElement('div');
+    if (label === 'Total') row.className = 'total';
+    const key = document.createElement('dt');
+    key.textContent = label;
+    const field = document.createElement('dd');
+    field.dir = 'auto';
+    field.textContent = value ?? '—';
+    row.append(key, field);
+    el('fields').append(row);
+  }
+  el('output').textContent = JSON.stringify(extraction, null, 2);
+  el('summary').hidden = true;
+  el('results').hidden = false;
+  el('decision').hidden = false;
+}
+
 function clearResult() {
+  el('results').hidden = true;
+  el('decision').hidden = true;
+  el('decision').textContent = '';
+  el('fields').replaceChildren();
+  el('json').open = false;
+  el('summary').hidden = false;
   el('summary').textContent = 'Select a document and run OCR to see the extracted fields.';
   el('output').textContent = '';
   if (original) el('status').textContent = '';
@@ -107,7 +161,7 @@ el('run').onclick = async () => {
   busy = true;
   update();
   el('summary').textContent = 'Running extraction…';
-  el('output').classList.add('skeleton', 'skeleton-detail');
+  el('summary').classList.add('skeleton', 'skeleton-detail');
   try {
     const encoded = await new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -115,20 +169,12 @@ el('run').onclick = async () => {
       reader.onerror = () => reject(new Error('Could not read file.'));
       reader.readAsDataURL(file);
     });
-    const { decision, pages, usage, extraction } = await request({
+    const result = await request({
       method: 'POST',
       headers: { ...headers, 'Content-Type': 'application/json' },
       body: JSON.stringify({ file: encoded, prompt: el('prompt').value }),
     });
-    el('summary').textContent =
-      decision +
-      ' · ' +
-      pages +
-      ' page(s) · ' +
-      usage.totalTokens +
-      ' tokens · ~$' +
-      usage.costUSD.toFixed(6);
-    el('output').textContent = JSON.stringify(extraction, null, 2);
+    showResult(result);
   } catch (error) {
     el('summary').textContent = 'No result';
     if (error.message === el('missing-key').textContent.trim()) {
@@ -138,7 +184,7 @@ el('run').onclick = async () => {
     }
     el('status').textContent = error.message;
   } finally {
-    el('output').classList.remove('skeleton', 'skeleton-detail');
+    el('summary').classList.remove('skeleton', 'skeleton-detail');
     busy = false;
     update();
   }

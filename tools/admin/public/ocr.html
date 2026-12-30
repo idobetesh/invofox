@@ -169,8 +169,49 @@
       }
       #summary {
         margin-top: 16px;
-        color: var(--primary-light);
       }
+      #decision {
+        --tone: var(--warning);
+        font-size: 13px;
+        font-weight: 600;
+        border-radius: 20px;
+        padding: 5px 11px;
+        color: color-mix(in srgb, var(--tone) 72%, var(--text-primary));
+        background: color-mix(in srgb, var(--tone) 13%, transparent);
+      }
+      #decision[data-state="Accepted"] { --tone: var(--success); }
+      #decision[data-state="Rejected"] { --tone: var(--danger); }
+      #results {
+        font-variant-numeric: tabular-nums;
+        font-size: 14px;
+      }
+      .metrics {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        margin: 18px 0 10px;
+        padding: 14px 16px;
+        background: var(--bg-secondary);
+        border-radius: 10px;
+        border: 1px solid var(--border);
+      }
+      .metrics > div { flex: 1 0 auto; }
+      #results dt { color: var(--text-secondary); }
+      .metrics dt { font-size: 12px; margin-bottom: 4px; }
+      #results dd { margin: 0; font-weight: 600; }
+      .metrics dd { font-size: 16px; }
+      #fields > div {
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        border-bottom: 1px solid var(--border);
+        padding: 10px 0;
+      }
+      #fields dt { flex-shrink: 0; }
+      #fields dd { text-align: right; overflow-wrap: anywhere; }
+      #fields .total { font-size: 17px; font-weight: 700; }
+      #json summary { cursor: pointer; font-weight: 600; padding-top: 14px; }
+      #output { font-size: 13px; background: var(--bg-secondary); padding: 14px; border-radius: 8px; }
       @media (max-width: 780px) {
         .columns {
           grid-template-columns: 1fr;
@@ -241,11 +282,25 @@
           </div>
         </section>
         <section>
-          <h2>Extraction result</h2>
+          <div class="row">
+            <h2>Extraction result</h2>
+            <span id="decision" role="status" hidden></span>
+          </div>
           <p id="summary" aria-live="polite">
             Select a document and run OCR to see the extracted fields.
           </p>
-          <pre id="output"></pre>
+          <div id="results" hidden>
+            <dl class="metrics">
+              <div><dt>Pages</dt><dd id="pages"></dd></div>
+              <div><dt>Tokens</dt><dd id="tokens"></dd></div>
+              <div><dt>Est. cost</dt><dd id="cost"></dd></div>
+            </dl>
+            <dl id="fields"></dl>
+            <details id="json">
+              <summary>Extraction JSON</summary>
+              <pre id="output" dir="ltr"></pre>
+            </details>
+          </div>
         </section>
       </div>
     </main>
