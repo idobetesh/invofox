@@ -200,7 +200,8 @@ it('invoice: optional tax ID — 4th field parsed and saved', async () => {
     expect.objectContaining({ customerTaxId: '123456789' }),
     expect.any(Number),
     expect.anything(),
-    expect.any(Number)
+    expect.any(Number),
+    { reservedInvoiceNumber: expect.stringMatching(/^I-\d{4}-\d+$/) }
   );
 });
 

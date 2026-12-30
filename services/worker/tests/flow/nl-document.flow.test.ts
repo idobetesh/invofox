@@ -110,7 +110,7 @@ beforeEach(() => {
 describe('NL document flow', () => {
   it('parses text intent, asks for payment, then confirms and generates', async () => {
     await sim.sendCommand('/new');
-    expect(capture.getLastMessageText()).toContain('שפה טבעית');
+    expect(capture.getLastMessageText()).toContain('בטקסט חופשי');
 
     await sim.sendMessage('תוציא לי חשבונית קבלה למשה על ספר בסכום של 300 שח');
     expect(capture.getLastMessageText()).toContain('איך התקבל התשלום');
