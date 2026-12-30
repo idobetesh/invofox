@@ -7,11 +7,14 @@
  * - Clear documentation of prompt changes
  */
 
+// Update alongside the prompt. This metadata is never sent to the model.
+export const INVOICE_EXTRACTION_PROMPT_META = {
+  version: '3.3.0',
+  updatedAt: '2026-12-30',
+} as const;
+
 /**
  * System prompt for invoice data extraction
- *
- * Version: 3.3.0
- * Last updated: 2026-12-30
  *
  * Changelog:
  * - 3.3.0: Extract printed net amounts separately and cross-check VAT and total.

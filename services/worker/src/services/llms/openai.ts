@@ -19,6 +19,8 @@ const PRICE_PER_OUTPUT_TOKEN = 0.0000006; // $0.60 per 1M tokens
 let openaiClient: OpenAI | null = null;
 
 // Isolate admin previews from the worker singleton and its production credentials.
+type OpenAIResult = ExtractionResult & { modelExtraction?: unknown };
+
 interface PreviewOptions {
   apiKey: string;
   prompt: string;
@@ -52,7 +54,7 @@ export async function extractInvoiceData(
   imageBuffer: Buffer,
   fileExtension: string,
   preview?: PreviewOptions
-): Promise<ExtractionResult> {
+): Promise<OpenAIResult> {
   const openai = getClient(preview);
   const mimeType = getMimeType(fileExtension);
   const imageUrl = bufferToBase64(imageBuffer, mimeType);
@@ -123,6 +125,7 @@ export async function extractInvoiceData(
     const parsed = JSON.parse(content) as InvoiceExtraction;
 
     return {
+      ...(preview ? { modelExtraction: parsed } : {}),
       extraction: normalizeExtraction(parsed),
       usage,
     };
@@ -148,7 +151,7 @@ export async function extractInvoiceDataMulti(
   imageBuffers: Buffer[],
   fileExtension: string,
   preview?: PreviewOptions
-): Promise<ExtractionResult> {
+): Promise<OpenAIResult> {
   const openai = getClient(preview);
   const mimeType = getMimeType(fileExtension);
 
@@ -239,6 +242,7 @@ export async function extractInvoiceDataMulti(
     const parsed = JSON.parse(content) as InvoiceExtraction;
 
     return {
+      ...(preview ? { modelExtraction: parsed } : {}),
       extraction: normalizeExtraction(parsed),
       usage,
     };

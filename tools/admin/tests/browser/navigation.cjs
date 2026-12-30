@@ -30,7 +30,11 @@ const fixtures = {
   '/api/invoice-jobs': { jobs },
   '/api/customers': { customers: [{ name: 'North Studio', chatId: -101 }] },
   '/api/health': { overall: 'healthy', services: [{ name: 'Worker', status: 'healthy' }] },
-  '/api/ocr-preview': { configured: true, prompt: 'Demo OCR prompt' },
+  '/api/ocr-preview': {
+    configured: true,
+    prompt: 'Demo OCR prompt',
+    promptMeta: { version: '1.2.3', updatedAt: '2026-01-05' },
+  },
   '/api/broadcasts': { broadcasts: [] },
   '/api/invite-codes': { inviteCodes: [] },
   '/api/feature-flags': { flags: [] },
@@ -142,7 +146,7 @@ async function testNavigation() {
         await page.click('#refresh-overview');
         const cards = page.locator('#status-snapshot .skeleton-cards');
         await cards.waitFor();
-        assert.match(await cards.evaluate(el => getComputedStyle(el).maskImage), /cards\.svg/);
+        assert.match(await cards.evaluate((el) => getComputedStyle(el).maskImage), /cards\.svg/);
         await shot('rounded-overview');
         release();
         await cards.waitFor({ state: 'detached' });
@@ -304,13 +308,144 @@ async function testNavigation() {
         await page.setViewportSize({ width: 1440, height: 900 });
         if (route === '/ocr.html') {
           assert.equal(await page.inputValue('#prompt'), 'Demo OCR prompt');
+          const originalLabel = 'Worker default v1.2.3 · Updated 2026-01-05';
+          assert.equal(await page.innerText('#mode'), originalLabel);
+          await page.fill('#prompt', 'Edited prompt');
+          assert.equal(
+            await page.innerText('#mode'),
+            'Temporary edit based on v1.2.3 · Updated 2026-01-05'
+          );
+          await page.click('#reset');
+          assert.equal(await page.innerText('#mode'), originalLabel);
+          assert.equal(await page.inputValue('#prompt'), 'Demo OCR prompt');
+          await page.mouse.move(0, 0);
+          const hint = () =>
+            page.locator('#drop-zone').evaluate((el) => getComputedStyle(el).animationName);
+          assert.equal(await hint(), 'upload-hint');
+          const icon = page.locator('#drop-zone .upload-icon');
+          const lift = () => icon.evaluate((el) => getComputedStyle(el).animationName);
+          assert.equal(await lift(), 'upload-lift');
+          await page.emulateMedia({ reducedMotion: 'reduce' });
+          assert.equal(await lift(), 'none');
+          assert.equal(await hint(), 'none');
+          await page.emulateMedia({ reducedMotion: 'no-preference' });
           await page.setInputFiles('#file', {
             name: 'test.png',
-            mimeType: 'image/png',
-            buffer: Buffer.from('fake'),
+            mimeType: 'text/html',
+            buffer: Buffer.from('<h1>invalid image</h1>'),
           });
           assert(await page.isEnabled('#run'));
+          assert.equal(await page.innerText('#documents span.doc-thumb'), 'PNG');
+          assert(await icon.isHidden());
+          assert.equal(await hint(), 'none');
+          const preview = {
+            decision: 'Accepted',
+            pages: 1,
+            usage: { totalTokens: 27320, costUSD: 0.004143 },
+            extraction: {
+              is_invoice: true,
+              vendor_name: 'רב-קו',
+              invoice_number: 'DEMO-008',
+              invoice_date: '2026-12-30',
+              category: 'Transport',
+              confidence: 0.9,
+              subtotal: 169.49,
+              vat_amount: 30.51,
+              total_amount: 200,
+              currency: 'ILS',
+            },
+          };
+          preview.modelExtraction = { ...preview.extraction, subtotal: 200, total_amount: 230.51 };
+          preview.extraction.chargeVerified = true;
+          assert.equal(await page.locator('#documents button').count(), 1);
+          const requests = [];
+          const response = Promise.withResolvers();
+          await page.route('http://admin.test/api/ocr-preview', async (route) => {
+            if (route.request().method() !== 'POST') return route.fallback();
+            requests.push(route.request().postDataJSON().file);
+            await response.promise;
+            return route.fulfill({ json: preview });
+          });
+          await page.click('#run');
+          const skeleton = page.locator('#result-loading .skeleton');
+          await skeleton.waitFor();
+          assert.equal(await page.innerText('#summary'), 'Running extraction…');
+          const label = await page.locator('#summary').boundingBox();
+          assert((await skeleton.boundingBox()).y >= label.y + label.height + 12);
+          await shot('ocr-loading');
+          response.resolve();
+          await page.waitForSelector('#results');
+          assert(await skeleton.isHidden());
+          assert(await page.isHidden('#summary'));
+          assert.equal(await page.innerText('#tokens'), '27,320');
+          assert.equal(await page.innerText('#cost'), '$0.004143');
+          assert.equal(await page.getAttribute('#with-worker', 'aria-pressed'), 'true');
+          assert.equal(await page.innerText('.total del'), '230.51 ILS');
+          assert.equal(await page.innerText('.total bdi'), '200.00 ILS');
+          assert.equal(await page.locator('#fields del').count(), 2);
+          await shot('ocr-results');
+          await page.click('#json summary');
+          assert.deepEqual(JSON.parse(await page.innerText('#output')), preview.extraction);
+          await page.click('#model-only');
+          assert(await page.isHidden('#decision'));
+          assert.equal(await page.innerText('.total dd'), '230.51 ILS');
+          assert.equal(await page.locator('#fields del').count(), 0);
+          assert.deepEqual(JSON.parse(await page.innerText('#output')), preview.modelExtraction);
+          await page.click('#with-worker');
+          assert.equal(requests.length, 1);
+          assert.equal(await page.innerText('.total bdi'), '200.00 ILS');
+          await page.setViewportSize({ width: 375, height: 820 });
+          await fits('OCR result');
+          await page.setViewportSize({ width: 1440, height: 900 });
+          await page.click('#model-only');
+          preview.decision = 'Needs review';
+          preview.extraction.vat_amount = 0;
+          await page.click('#run');
+          await page.waitForSelector('#decision[data-state="Needs review"]');
+          assert((await page.innerText('#fields')).includes('0.00 ILS'));
+          preview.decision = 'Rejected';
+          preview.extraction = { is_invoice: false, rejection_reason: '<sample>' };
+          preview.modelExtraction = preview.extraction;
+          await page.click('#run');
+          await page.waitForSelector('#decision[data-state="Rejected"]');
+          assert((await page.innerText('#fields')).includes('<sample>'));
           await page.click('#clear');
+          assert(await page.isHidden('#results'));
+          assert.equal(await page.textContent('#output'), '');
+          assert.equal(await page.locator('#documents button').count(), 0);
+          const before = requests.length;
+          await page.locator('#drop-zone').evaluate((zone) => {
+            const transfer = new DataTransfer();
+            transfer.items.add(
+              new File(['demo'], 'Simplebooking.pdf', { type: 'application/pdf' })
+            );
+            const sample = document.createElement('canvas');
+            sample.getContext('2d').fillRect(0, 0, sample.width, sample.height);
+            const png = atob(sample.toDataURL().split(',')[1]);
+            transfer.items.add(
+              new File([Uint8Array.from(png, (c) => c.charCodeAt(0))], 'receipt.png', {
+                type: 'image/png',
+              })
+            );
+            zone.dispatchEvent(
+              new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true })
+            );
+          });
+          const cards = page.locator('#documents button');
+          assert.equal(await cards.count(), 2);
+          assert.equal(await cards.first().getAttribute('aria-pressed'), 'true');
+          await page.waitForSelector('#documents canvas');
+          await shot('ocr-files');
+          await cards.last().click();
+          assert.equal(requests.length, before);
+          await page.click('#run');
+          await page.waitForSelector('#results');
+          assert.equal(requests.length, before + 1);
+          assert(requests.at(-1).startsWith('iVBOR'));
+          await cards.first().click();
+          assert(await page.isHidden('#results'));
+          await page.click('#clear');
+          assert.equal(await hint(), 'upload-hint');
           assert(await page.isDisabled('#run'));
         }
         if (route === '/notifications.html') {

@@ -162,6 +162,7 @@ const JOB_ARTIFACT_FIELDS = [
   'totalAmount',
   'invoiceDate',
   'currency',
+  'chargeVerified',
   'subtotal',
   'vatAmount',
   'confidence',
@@ -479,6 +480,9 @@ export async function storeExtraction(
     totalAmount: extraction.total_amount,
     invoiceDate: extraction.invoice_date,
     currency: extraction.currency,
+    ...(extraction.chargeVerified !== undefined
+      ? { chargeVerified: extraction.chargeVerified }
+      : {}),
     subtotal: extraction.subtotal ?? null,
     vatAmount: extraction.vat_amount,
     confidence: extraction.confidence,

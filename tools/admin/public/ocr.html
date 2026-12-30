@@ -88,6 +88,87 @@
         border-radius: 12px;
         background: var(--bg-secondary);
       }
+      #drop-zone.awaiting-file {
+        border-color: color-mix(in srgb, var(--primary) 70%, var(--border-light));
+        background: color-mix(in srgb, var(--primary) 6%, var(--bg-secondary));
+      }
+      .upload-icon {
+        display: none;
+        color: var(--primary);
+        margin-inline-end: 8px;
+        vertical-align: middle;
+        pointer-events: none;
+      }
+      .awaiting-file .upload-icon {
+        display: inline-block;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        #drop-zone.awaiting-file:not(.dragging, :focus-within, :hover) {
+          animation: upload-hint 1.6s ease-in-out 3;
+        }
+        #drop-zone.awaiting-file:not(.dragging, :focus-within, :hover) .upload-icon {
+          animation: upload-lift 1.6s ease-in-out 3;
+        }
+      }
+      @keyframes upload-hint {
+        50% {
+          border-color: var(--primary);
+          background-color: color-mix(in srgb, var(--primary) 21%, var(--bg-secondary));
+          box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary) 18%, transparent);
+        }
+      }
+      @keyframes upload-lift {
+        50% {
+          transform: translateY(-6px);
+        }
+      }
+      #drop-zone.has-files {
+        padding: 10px;
+        margin-bottom: 10px;
+        gap: 2px;
+      }
+      #documents:not(:empty) {
+        display: grid;
+        gap: 8px;
+        margin-bottom: 20px;
+        max-height: 252px;
+        overflow: auto;
+      }
+      #documents button {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        min-width: 0;
+        text-align: start;
+      }
+      #documents button[aria-pressed="true"] {
+        border-color: var(--primary);
+        background: color-mix(in srgb, var(--primary) 9%, var(--bg-card));
+      }
+      #documents button[aria-pressed="true"]::after {
+        content: "✓";
+        color: var(--primary);
+        margin-inline-start: auto;
+        font-size: 20px;
+      }
+      #documents bdi { overflow-wrap: anywhere; }
+      #documents small { display: block; }
+      .doc-thumb {
+        display: grid;
+        place-items: center;
+        flex: none;
+        width: 42px;
+        height: 52px;
+        border-radius: 5px;
+        color: var(--primary);
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        font-size: 11px;
+        font-weight: 700;
+        clip-path: polygon(0 0, 70% 0, 100% 24%, 100% 100%, 0 100%);
+      }
+      .doc-thumb.pdf { color: var(--danger); }
+      canvas.doc-thumb { clip-path: none; object-fit: cover; }
       #file {
         position: absolute;
         inset: 0;
@@ -133,10 +214,78 @@
         overflow-wrap: anywhere;
         margin-top: 16px;
       }
+      #result-loading { margin-top: 12px; }
       #summary {
         margin-top: 16px;
-        color: var(--primary-light);
       }
+      #decision {
+        --tone: var(--warning);
+        font-size: 13px;
+        font-weight: 600;
+        border-radius: 20px;
+        padding: 5px 11px;
+        color: color-mix(in srgb, var(--tone) 72%, var(--text-primary));
+        background: color-mix(in srgb, var(--tone) 13%, transparent);
+      }
+      #decision[data-state="Accepted"] { --tone: var(--success); }
+      #decision[data-state="Rejected"] { --tone: var(--danger); }
+      #results {
+        font-variant-numeric: tabular-nums;
+        font-size: 14px;
+      }
+      #modes {
+        display: flex;
+        padding: 4px;
+        margin-top: 16px;
+        border-radius: 10px;
+        background: var(--bg-secondary);
+      }
+      #modes button {
+        flex: 1;
+        padding: 8px 4px;
+        font: inherit;
+        font-weight: 600;
+        color: var(--text-secondary);
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: 7px;
+        cursor: pointer;
+      }
+      #modes button[aria-pressed="true"] {
+        color: var(--text-primary);
+        background: var(--bg-card);
+        border-color: var(--border);
+        box-shadow: 0 1px 3px #0001;
+      }
+      #fields del { color: var(--text-secondary); font-weight: 400; }
+      #fields .changed { color: color-mix(in srgb, var(--success) 65%, var(--text-primary)); }
+      .metrics {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        margin: 18px 0 10px;
+        padding: 14px 16px;
+        background: var(--bg-secondary);
+        border-radius: 10px;
+        border: 1px solid var(--border);
+      }
+      .metrics > div { flex: 1 0 auto; }
+      #results dt { color: var(--text-secondary); }
+      .metrics dt { font-size: 12px; margin-bottom: 4px; }
+      #results dd { margin: 0; font-weight: 600; }
+      .metrics dd { font-size: 16px; }
+      #fields > div {
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        border-bottom: 1px solid var(--border);
+        padding: 10px 0;
+      }
+      #fields dt { flex-shrink: 0; }
+      #fields dd { text-align: right; overflow-wrap: anywhere; }
+      #fields .total { font-size: 17px; font-weight: 700; }
+      #json summary { cursor: pointer; font-weight: 600; padding-top: 14px; }
+      #output { font-size: 13px; background: var(--bg-secondary); padding: 14px; border-radius: 8px; }
       @media (max-width: 780px) {
         .columns {
           grid-template-columns: 1fr;
@@ -175,12 +324,19 @@
       <div class="columns">
         <section>
           <label for="file"><strong>Test document</strong></label>
-          <p><small>JPEG, PNG, WebP, HEIC or PDF (1–5 pages) · 10 MB maximum</small></p>
+          <p><small>JPEG, PNG, WebP, HEIC or PDF (1–5 pages) · 10 MB per file</small></p>
           <label id="drop-zone">
-            <input type="file" id="file" accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.pdf" disabled />
-            <strong id="selection" aria-live="polite">Drop a document here</strong>
-            <small>or click to browse</small>
+            <input type="file" multiple id="file" accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.pdf" disabled />
+            <span>
+              <svg class="upload-icon" width="23" height="23" viewBox="0 0 24 24" fill="none"
+                stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
+              </svg><strong id="selection" aria-live="polite">Drop a document here</strong>
+            </span>
+            <small id="browse">or click to browse</small>
           </label>
+          <div id="documents" role="group" aria-label="Select a document for OCR"></div>
           <div class="row">
             <label for="prompt"
               ><strong>System prompt</strong> · <small id="mode">Worker default</small></label
@@ -201,11 +357,32 @@
           </div>
         </section>
         <section>
-          <h2>Extraction result</h2>
+          <div class="row">
+            <h2>Extraction result</h2>
+            <span id="decision" role="status" hidden></span>
+          </div>
           <p id="summary" aria-live="polite">
             Select a document and run OCR to see the extracted fields.
           </p>
-          <pre id="output"></pre>
+          <div id="result-loading" hidden aria-hidden="true">
+            <div class="skeleton skeleton-detail"></div>
+          </div>
+          <div id="results" hidden>
+            <div id="modes" role="group" aria-label="Extraction view">
+              <button type="button" id="model-only" aria-pressed="false">Model only</button>
+              <button type="button" id="with-worker" aria-pressed="true">Model + Worker</button>
+            </div>
+            <dl class="metrics">
+              <div><dt>Pages</dt><dd id="pages"></dd></div>
+              <div><dt>Tokens</dt><dd id="tokens"></dd></div>
+              <div><dt>Est. cost</dt><dd id="cost"></dd></div>
+            </dl>
+            <dl id="fields"></dl>
+            <details id="json">
+              <summary>Extraction JSON</summary>
+              <pre id="output" dir="ltr"></pre>
+            </details>
+          </div>
         </section>
       </div>
     </main>
