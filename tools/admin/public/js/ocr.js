@@ -1,6 +1,7 @@
 const el = (id) => document.getElementById(id);
 const headers = { 'X-OCR-Preview': '1' };
 let original = '';
+let revision = '';
 let configured = false;
 let busy = false;
 
@@ -17,7 +18,9 @@ async function request(options = {}) {
 
 function update() {
   const draft = el('prompt').value;
-  el('mode').textContent = draft === original ? 'Worker default' : 'Temporary edit';
+  const mode = draft === original ? 'Worker default' : 'Temporary edit';
+  const prefix = draft === original ? mode : mode + ' based on';
+  el('mode').textContent = revision ? `${prefix} ${revision}` : mode;
   el('reset').disabled = busy || draft === original;
   el('prompt').disabled = busy || !original;
   el('file').disabled = busy || !original;
@@ -31,6 +34,8 @@ async function loadPrompt() {
   try {
     const data = await request();
     original = data.prompt;
+    const { version, updatedAt } = data.promptMeta || {};
+    revision = version && updatedAt ? `v${version} · Updated ${updatedAt}` : '';
     configured = data.configured === true;
     el('missing-key').hidden = data.configured !== false;
     el('login').hidden = true;

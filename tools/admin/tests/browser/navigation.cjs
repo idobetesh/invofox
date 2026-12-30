@@ -30,7 +30,11 @@ const fixtures = {
   '/api/invoice-jobs': { jobs },
   '/api/customers': { customers: [{ name: 'North Studio', chatId: -101 }] },
   '/api/health': { overall: 'healthy', services: [{ name: 'Worker', status: 'healthy' }] },
-  '/api/ocr-preview': { configured: true, prompt: 'Demo OCR prompt' },
+  '/api/ocr-preview': {
+    configured: true,
+    prompt: 'Demo OCR prompt',
+    promptMeta: { version: '1.2.3', updatedAt: '2026-01-05' },
+  },
   '/api/broadcasts': { broadcasts: [] },
   '/api/invite-codes': { inviteCodes: [] },
   '/api/feature-flags': { flags: [] },
@@ -142,7 +146,7 @@ async function testNavigation() {
         await page.click('#refresh-overview');
         const cards = page.locator('#status-snapshot .skeleton-cards');
         await cards.waitFor();
-        assert.match(await cards.evaluate(el => getComputedStyle(el).maskImage), /cards\.svg/);
+        assert.match(await cards.evaluate((el) => getComputedStyle(el).maskImage), /cards\.svg/);
         await shot('rounded-overview');
         release();
         await cards.waitFor({ state: 'detached' });
@@ -303,6 +307,16 @@ async function testNavigation() {
       if (!route.includes('#')) {
         await page.setViewportSize({ width: 1440, height: 900 });
         if (route === '/ocr.html') {
+          assert.equal(await page.inputValue('#prompt'), 'Demo OCR prompt');
+          const originalLabel = 'Worker default v1.2.3 · Updated 2026-01-05';
+          assert.equal(await page.innerText('#mode'), originalLabel);
+          await page.fill('#prompt', 'Edited prompt');
+          assert.equal(
+            await page.innerText('#mode'),
+            'Temporary edit based on v1.2.3 · Updated 2026-01-05'
+          );
+          await page.click('#reset');
+          assert.equal(await page.innerText('#mode'), originalLabel);
           assert.equal(await page.inputValue('#prompt'), 'Demo OCR prompt');
           await page.setInputFiles('#file', {
             name: 'test.png',

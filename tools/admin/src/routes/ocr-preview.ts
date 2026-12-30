@@ -1,5 +1,8 @@
 import express from 'express';
-import { INVOICE_EXTRACTION_PROMPT } from '../../../../services/worker/src/services/llms/prompts';
+import {
+  INVOICE_EXTRACTION_PROMPT,
+  INVOICE_EXTRACTION_PROMPT_META,
+} from '../../../../services/worker/src/services/llms/prompts';
 import {
   extractInvoiceData,
   extractInvoiceDataMulti,
@@ -31,6 +34,7 @@ ocrPreview.use((req, res, next) => {
 ocrPreview.get('/', (_req, res) => {
   res.json({
     prompt: INVOICE_EXTRACTION_PROMPT,
+    promptMeta: INVOICE_EXTRACTION_PROMPT_META,
     configured: Boolean(process.env.OPENAI_API_KEY?.trim()),
   });
 });

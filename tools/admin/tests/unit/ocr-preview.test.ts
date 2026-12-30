@@ -3,7 +3,10 @@ import express from 'express';
 import request from 'supertest';
 import { requireAuth } from '../../src/middlewares/auth.middleware';
 import { ocrPreview } from '../../src/routes/ocr-preview';
-import { INVOICE_EXTRACTION_PROMPT } from '../../../../services/worker/src/services/llms/prompts';
+import {
+  INVOICE_EXTRACTION_PROMPT,
+  INVOICE_EXTRACTION_PROMPT_META,
+} from '../../../../services/worker/src/services/llms/prompts';
 import {
   getPDFInfo,
   convertPDFToImages,
@@ -61,7 +64,11 @@ test('requires configured admin auth and a same-origin preview request', async (
 test('exposes the prompt without exposing credentials and fails closed without a key', async () => {
   delete process.env.OPENAI_API_KEY;
   const res = await request(server).get('/preview').set(headers).expect(200);
-  expect(res.body).toEqual({ configured: false, prompt: INVOICE_EXTRACTION_PROMPT });
+  expect(res.body).toEqual({
+    configured: false,
+    prompt: INVOICE_EXTRACTION_PROMPT,
+    promptMeta: INVOICE_EXTRACTION_PROMPT_META,
+  });
   await post().expect(503);
   expect(mockFetch).not.toHaveBeenCalled();
 });
