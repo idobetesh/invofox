@@ -1,2 +1,6 @@
-echo "🧪 Running tests before push..."
+set -e
+
+echo "Running tests before push..."
 make test
+npm --prefix services/worker run test:flow
+node --test .github/scripts/*.test.mjs
