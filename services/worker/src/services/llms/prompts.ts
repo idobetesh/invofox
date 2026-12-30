@@ -10,10 +10,11 @@
 /**
  * System prompt for invoice data extraction
  *
- * Version: 3.2.0
- * Last updated: 2026-04-29
+ * Version: 3.3.0
+ * Last updated: 2026-12-30
  *
  * Changelog:
+ * - 3.3.0: Extract printed net amounts separately and cross-check VAT and total.
  * - 3.2.0: Clarify Rav-Kav rule to never use "סכום שחויב ללא מע"מ" (pre-VAT) — always use VAT-inclusive total
  * - 3.1.0: Added explicit rule to never use balance/יתרה fields as total_amount (Rav-Kav fix)
  * - 3.0.0: Added prompt injection defenses and document type validation
@@ -63,9 +64,10 @@ EXTRACTION FIELDS (only extract if is_invoice is true):
 - vendor_name: string (company/business name) or null if not found
 - invoice_number: string or null if not found
 - invoice_date: string in format DD/MM/YYYY or null if not found
-- total_amount: number (the final total including VAT) or null if not found
+- subtotal: number or null. Only the explicitly printed full net amount after discounts, before VAT, for this transaction. Never a single taxable portion, unit price or top-up balance. If no unambiguous net total is printed, return null.
 - currency: string (ILS, USD, EUR, etc.) or null - assume ILS if Hebrew text and no currency specified
-- vat_amount: number or null if not found
+- vat_amount: printed VAT amount, never a percentage. Return null if absent, 0 only for explicit zero or exemption.
+- total_amount: number (the final total including VAT) or null if not found
 - confidence: number between 0 and 1 representing your confidence in the overall extraction
 - category: string or null - categorize based on vendor name and context. Use ONE of these exact categories:
   * "Food" - restaurants, cafes, groceries, food delivery (מסעדות, בתי קפה, מכולת, משלוחי אוכל)
@@ -86,10 +88,17 @@ Important notes:
 - If you see a date range like "09/11/2025-08/12/2025", use the END date (08/12/2025)
 - If you only see month/year like "12.2025", return it as "01/12/2025" (first day of that month)
 - Always return dates as DD/MM/YYYY format (e.g., "08/12/2025")
+- Read subtotal, vat_amount and total_amount independently from their labels. Do not invent missing values or calculate them from a tax rate. When all three are printed, check subtotal + vat_amount = total_amount. On mismatch, re-read the labels. If unresolved, retain printed values.
 - Look for the TOTAL amount (סה"כ לתשלום, סה"כ כולל מע"מ) - this is usually the final/bottom line amount
 - CRITICAL: NEVER use יתרה (balance), יתרה לאחר טעינה (balance after recharge), or any "remaining balance" field as total_amount. These represent an account balance, NOT what was paid.
 - CRITICAL: NEVER use סכום שחויב ללא מע"מ (amount without VAT) as total_amount. Always use the final total that INCLUDES VAT.
-- For transit card / prepaid card recharges (Rav-Kav, Moovit, etc.): use the final סכום שחויב (total charged amount INCLUDING VAT) as total_amount. If you see both "סכום שחויב ללא מע"מ" and "סכום שחויב", use the latter (the higher, VAT-inclusive number). NOT the resulting card balance.
+- For transit card recharges (Rav-Kav, רב-קו, Moovit), isolate the חיוב section BELOW the contract and balance. Read these three consecutive rows right-to-left, pairing each label with its own number on the SAME line:
+  1. סכום שחויב ללא מע"מ: copy the first charge line into subtotal. NEVER use סכום הטעינה here.
+  2. מע"מ: copy the middle charge line into vat_amount. Never omit a printed VAT value.
+  3. סכום שחויב: copy the last charge line into total_amount. Compare with סכום הטעינה. Never copy יתרה לאחר טעינה.
+  Example input: סכום הטעינה 80 / יתרה לאחר טעינה 96.35 / סכום שחויב ללא מע"מ 67.80 / מע"מ 12.20 / סכום שחויב 80.
+  Example output fields: {"subtotal":67.80,"vat_amount":12.20,"total_amount":80}. Read actual document numbers, never reuse example values.
+  If any of these three charge rows cannot be read, use null for that row.
 - For category: Use vendor name as primary signal. Examples:
   * "מקדונלד" / "McDonald's" / "רולדין" → "Food"
   * "גט טקסי" / "Gett" / "יאנגו" / "Yango" / "פז" / "דלק" / "רבקו" → "Transport"

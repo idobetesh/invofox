@@ -27,7 +27,7 @@ import {
   claimDuplicateDecision,
   formatDuplicateResolved,
 } from '../../src/services/duplicate-detection.service';
-import { appendRow } from '../../src/services/sheets.service';
+import { appendRow, buildSheetRow } from '../../src/services/sheets.service';
 import { deleteFile } from '../../src/services/storage.service';
 import { InMemoryFirestore } from './helpers/in-memory-firestore';
 import app from '../../src/app';
@@ -108,7 +108,7 @@ jest.mock('../../src/services/feature-flags', () => ({
 jest.mock('../../src/services/llm.service', () => ({
   extractInvoiceData: jest.fn(),
   extractInvoiceDataMulti: jest.fn(),
-  needsReview: jest.fn().mockReturnValue(false),
+  needsReview: jest.requireActual('../../src/services/llms').needsReview,
 }));
 
 jest.mock('../../src/services/pdf.service', () => ({
@@ -204,6 +204,29 @@ function sendDecisionCallback(action: 'keep_both' | 'delete_new') {
       botMessageId: BOT_MSG_ID,
     });
 }
+
+it('keeps the existing review status on a duplicate with inconsistent amounts', async () => {
+  seedJob(JOB_ID, {
+    status: 'pending_decision',
+    telegramChatId: CHAT_ID,
+    telegramMessageId: MESSAGE_ID,
+    duplicateOfJobId: EXISTING_JOB_ID,
+    driveLink: 'https://storage.googleapis.com/bucket/test.jpg',
+    receivedAt: new Date().toISOString(),
+    subtotal: 169.49,
+    vatAmount: 30.51,
+    totalAmount: 30.51,
+    confidence: 0.95,
+  });
+  const res = await sendDecisionCallback('keep_both');
+  expect(res.status).toBe(200);
+  expect(buildSheetRow).toHaveBeenCalledWith(
+    expect.objectContaining({
+      status: 'needs_review',
+      extraction: expect.objectContaining({ confidence: 0.95, subtotal: 169.49 }),
+    })
+  );
+});
 
 // ─── keep_both ────────────────────────────────────────────────────────────────
 

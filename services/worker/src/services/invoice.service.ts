@@ -564,7 +564,6 @@ export async function handleDuplicateDecision(
     // User chose to keep both - continue with sheets append
     log.info('User chose to keep both, appending to sheets');
 
-    const status = 'processed'; // Already checked confidence earlier
     // Cast job to include all stored extraction fields
     const jobWithExtraction = job as InvoiceJob & {
       invoiceNumber?: string;
@@ -577,24 +576,26 @@ export async function handleDuplicateDecision(
       costUSD?: number;
     };
 
+    const extraction = {
+      is_invoice: true,
+      rejection_reason: null,
+      vendor_name: job.vendorName || null,
+      invoice_number: jobWithExtraction.invoiceNumber || null,
+      invoice_date: job.invoiceDate || null,
+      subtotal: job.subtotal ?? null,
+      total_amount: job.totalAmount ?? null,
+      currency: jobWithExtraction.currency || null,
+      vat_amount: jobWithExtraction.vatAmount ?? null,
+      confidence: jobWithExtraction.confidence ?? 0.8,
+      category: jobWithExtraction.category || null,
+    };
     const sheetRow = sheetsService.buildSheetRow({
       receivedAt: job.receivedAt,
       uploaderUsername: job.uploaderUsername || '',
       chatTitle: job.chatTitle || '',
       driveLink: job.driveLink || '',
-      extraction: {
-        is_invoice: true,
-        rejection_reason: null,
-        vendor_name: job.vendorName || null,
-        invoice_number: jobWithExtraction.invoiceNumber || null,
-        invoice_date: job.invoiceDate || null,
-        total_amount: job.totalAmount || null,
-        currency: jobWithExtraction.currency || null,
-        vat_amount: jobWithExtraction.vatAmount || null,
-        confidence: jobWithExtraction.confidence || 0.8,
-        category: jobWithExtraction.category || null,
-      },
-      status,
+      extraction,
+      status: llmService.needsReview(extraction) ? 'needs_review' : 'processed',
       llmProvider: jobWithExtraction.llmProvider || 'openai',
       totalTokens: jobWithExtraction.totalTokens || 0,
       costUSD: jobWithExtraction.costUSD || 0,

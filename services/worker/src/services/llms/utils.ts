@@ -158,6 +158,7 @@ export function normalizeExtraction(raw: Partial<InvoiceExtraction>): InvoiceExt
     vendor_name: vendorName,
     invoice_number: invoiceNumber,
     invoice_date: normalizeDate(raw.invoice_date),
+    subtotal: typeof raw.subtotal === 'number' ? raw.subtotal : null,
     total_amount: typeof raw.total_amount === 'number' ? raw.total_amount : null,
     currency: currency ? currency.toUpperCase() : null,
     vat_amount: typeof raw.vat_amount === 'number' ? raw.vat_amount : null,

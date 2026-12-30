@@ -35,6 +35,7 @@ export interface InvoiceJob {
   lastError?: string;
   // Extraction data for duplicate detection
   vendorName?: string | null;
+  subtotal?: number | null;
   totalAmount?: number | null;
   invoiceDate?: string | null;
   currency?: string | null;
@@ -68,6 +69,7 @@ export interface InvoiceExtraction {
   vendor_name: string | null;
   invoice_number: string | null;
   invoice_date: string | null; // ISO format YYYY-MM-DD
+  subtotal?: number | null; // Printed full pre-VAT amount, when available
   total_amount: number | null;
   currency: string | null;
   vat_amount: number | null;
