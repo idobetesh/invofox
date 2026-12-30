@@ -23,7 +23,8 @@ function update() {
   el('mode').textContent = revision ? `${prefix} ${revision}` : mode;
   el('reset').disabled = busy || draft === original;
   el('prompt').disabled = busy || !original;
-  el('file').disabled = busy || !original;
+  picker.disabled = busy || !original;
+  zone.classList.toggle('awaiting-file', !picker.disabled && !picker.files.length);
   el('selection').textContent = el('file').files[0]?.name || 'Drop a document here';
   el('clear').disabled = busy;
   el('run').disabled = busy || !configured || !draft.trim() || !el('file').files.length;

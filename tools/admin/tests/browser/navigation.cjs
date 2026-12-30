@@ -318,13 +318,22 @@ async function testNavigation() {
           await page.click('#reset');
           assert.equal(await page.innerText('#mode'), originalLabel);
           assert.equal(await page.inputValue('#prompt'), 'Demo OCR prompt');
+          await page.mouse.move(0, 0);
+          const hint = () =>
+            page.locator('#drop-zone').evaluate((el) => getComputedStyle(el).animationName);
+          assert.equal(await hint(), 'upload-hint');
+          await page.emulateMedia({ reducedMotion: 'reduce' });
+          assert.equal(await hint(), 'none');
+          await page.emulateMedia({ reducedMotion: 'no-preference' });
           await page.setInputFiles('#file', {
             name: 'test.png',
             mimeType: 'image/png',
             buffer: Buffer.from('fake'),
           });
           assert(await page.isEnabled('#run'));
+          assert.equal(await hint(), 'none');
           await page.click('#clear');
+          assert.equal(await hint(), 'upload-hint');
           assert(await page.isDisabled('#run'));
         }
         if (route === '/notifications.html') {

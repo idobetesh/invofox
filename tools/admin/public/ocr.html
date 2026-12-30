@@ -88,6 +88,17 @@
         border-radius: 12px;
         background: var(--bg-secondary);
       }
+      @media (prefers-reduced-motion: no-preference) {
+        #drop-zone.awaiting-file:not(.dragging, :focus-within, :hover) {
+          animation: upload-hint 2.3s ease-in-out 2;
+        }
+      }
+      @keyframes upload-hint {
+        50% {
+          border-color: color-mix(in srgb, var(--primary) 65%, var(--border-light));
+          box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 10%, transparent);
+        }
+      }
       #file {
         position: absolute;
         inset: 0;
