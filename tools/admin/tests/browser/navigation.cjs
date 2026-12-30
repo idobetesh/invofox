@@ -354,13 +354,23 @@ async function testNavigation() {
               currency: 'ILS',
             },
           };
-          await page.route('http://admin.test/api/ocr-preview', (route) =>
-            route.request().method() === 'POST'
-              ? route.fulfill({ json: preview })
-              : route.fallback()
-          );
+          const response = Promise.withResolvers();
+          await page.route('http://admin.test/api/ocr-preview', async (route) => {
+            if (route.request().method() !== 'POST') return route.fallback();
+            await response.promise;
+            return route.fulfill({ json: preview });
+          });
           await page.click('#run');
+          const skeleton = page.locator('#result-loading .skeleton');
+          await skeleton.waitFor();
+          assert.equal(await page.innerText('#summary'), 'Running extraction…');
+          const label = await page.locator('#summary').boundingBox();
+          assert((await skeleton.boundingBox()).y >= label.y + label.height + 12);
+          await shot('ocr-loading');
+          response.resolve();
           await page.waitForSelector('#results');
+          assert(await skeleton.isHidden());
+          assert(await page.isHidden('#summary'));
           assert.equal(await page.innerText('#tokens'), '27,320');
           assert.equal(await page.innerText('#cost'), '$0.004143');
           assert.equal(await page.innerText('.total dd'), '200.00 ILS');

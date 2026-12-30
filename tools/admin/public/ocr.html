@@ -167,6 +167,7 @@
         overflow-wrap: anywhere;
         margin-top: 16px;
       }
+      #result-loading { margin-top: 12px; }
       #summary {
         margin-top: 16px;
       }
@@ -289,6 +290,9 @@
           <p id="summary" aria-live="polite">
             Select a document and run OCR to see the extracted fields.
           </p>
+          <div id="result-loading" hidden aria-hidden="true">
+            <div class="skeleton skeleton-detail"></div>
+          </div>
           <div id="results" hidden>
             <dl class="metrics">
               <div><dt>Pages</dt><dd id="pages"></dd></div>

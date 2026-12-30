@@ -161,7 +161,7 @@ el('run').onclick = async () => {
   busy = true;
   update();
   el('summary').textContent = 'Running extraction…';
-  el('summary').classList.add('skeleton', 'skeleton-detail');
+  el('result-loading').hidden = false;
   try {
     const encoded = await new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -184,7 +184,7 @@ el('run').onclick = async () => {
     }
     el('status').textContent = error.message;
   } finally {
-    el('summary').classList.remove('skeleton', 'skeleton-detail');
+    el('result-loading').hidden = true;
     busy = false;
     update();
   }
