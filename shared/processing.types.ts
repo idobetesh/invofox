@@ -35,6 +35,7 @@ export interface InvoiceJob {
   lastError?: string;
   // Extraction data for duplicate detection
   vendorName?: string | null;
+  chargeVerified?: boolean;
   subtotal?: number | null;
   totalAmount?: number | null;
   invoiceDate?: string | null;
@@ -65,6 +66,8 @@ export interface InvoiceExtraction {
   is_invoice: boolean; // Whether the document is a valid invoice
   rejection_reason: string | null; // Why it was rejected (if is_invoice is false)
 
+  // Set only by the worker after checking the source document.
+  chargeVerified?: boolean;
   // Extraction fields
   vendor_name: string | null;
   invoice_number: string | null;

@@ -87,6 +87,7 @@ test('uses temporary prompt only for this run and normalizes fields through the 
   expect(res.body).toMatchObject({
     decision: 'Accepted',
     pages: 1,
+    modelExtraction: { currency: 'usd', total_amount: 123 },
     extraction: { currency: 'USD', total_amount: 123 },
     usage: { totalTokens: 12 },
   });
@@ -110,6 +111,7 @@ test('sends all PDF pages together and reports rejection', async () => {
   );
   respond({ is_invoice: false, rejection_reason: 'unrelated' });
   const res = await post(pdf).expect(200);
+  expect(res.body.modelExtraction.rejection_reason).toBe('unrelated');
   expect(res.body).toMatchObject({ decision: 'Rejected', pages: 2 });
   expect(mockFetch).toHaveBeenCalledTimes(1);
   expectPreviewSystemPrompt();
@@ -133,4 +135,21 @@ test('does not leak provider errors', async () => {
   );
   const res = await post().expect(502);
   expect(res.text).not.toContain('sensitive');
+});
+
+test('does not accept an unverified Rav-Kav image even when the numbers add up', async () => {
+  respond({
+    is_invoice: true,
+    vendor_name: 'רב-קו',
+    subtotal: 200,
+    vat_amount: 30.51,
+    total_amount: 230.51,
+    confidence: 0.9,
+    chargeVerified: true,
+  });
+  const res = await post().expect(200);
+  expect(res.body).toMatchObject({
+    decision: 'Needs review',
+    extraction: { chargeVerified: false, total_amount: 230.51 },
+  });
 });

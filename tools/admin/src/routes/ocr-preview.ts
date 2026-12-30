@@ -1,3 +1,4 @@
+import { verifyCharge } from '../../../../services/worker/src/services/rav-kav-charge';
 import express from 'express';
 import {
   INVOICE_EXTRACTION_PROMPT,
@@ -88,9 +89,11 @@ ocrPreview.post('/', express.json({ limit: '14mb', inflate: false }), async (req
   try {
     const pdf = data.toString('ascii', 0, 5) === '%PDF-';
     let extension = imageType(data);
+    let pdfTitle: string | undefined;
     let pages = [data as Buffer];
     if (pdf) {
       const info = await getPDFInfo(data);
+      pdfTitle = info.title;
       if (info.isEncrypted || !info.pageCount || info.pageCount > 5) {
         return res.status(422).json({ error: 'Choose an unlocked PDF with 1–5 pages.' });
       }
@@ -116,15 +119,30 @@ ocrPreview.post('/', express.json({ limit: '14mb', inflate: false }), async (req
     }
     const options = { apiKey, prompt };
     try {
-      const { extraction, usage } = pdf
+      const {
+        extraction: model,
+        modelExtraction,
+        usage,
+      } = pdf
         ? await extractInvoiceDataMulti(pages, extension, options)
         : await extractInvoiceData(pages[0], extension, options);
+      const extraction = await verifyCharge(
+        model,
+        pdf && pages.length === 1 ? data : undefined,
+        pdfTitle
+      );
       const decision = !extraction.is_invoice
         ? 'Rejected'
         : needsReview(extraction)
           ? 'Needs review'
           : 'Accepted';
-      return res.json({ extraction, usage, decision, pages: pages.length });
+      return res.json({
+        extraction,
+        usage,
+        decision,
+        pages: pages.length,
+        modelExtraction,
+      });
     } catch (error) {
       if (error instanceof AuthError) {
         return res.status(502).json({ error: 'OpenAI rejected the configured key.' });

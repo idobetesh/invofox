@@ -78,6 +78,9 @@ export async function extractInvoiceDataMulti(
  * Determine if extraction needs review based on confidence and missing fields
  */
 export function needsReview(extraction: InvoiceExtraction): boolean {
+  if (extraction.chargeVerified === false) {
+    return true;
+  }
   // Preserve the printed figures. Flag inconsistent totals instead of guessing
   // which field is wrong or assuming a tax rate. Allow one cent for rounding.
   const { subtotal, vat_amount: vat, total_amount: total } = extraction;

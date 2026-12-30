@@ -38,6 +38,7 @@ export const InvoiceJobSchema = z.object({
   // Extracted data - ALL optional fields are nullable to handle incomplete Firestore data
   vendorName: z.string().nullable().optional(), // ⚠️ DIFFERENT from generated_invoices (which uses customerName)!
   totalAmount: z.number().nullable().optional(), // ⚠️ DIFFERENT from generated_invoices (which uses amount)!
+  chargeVerified: z.boolean().optional(),
   subtotal: z.number().nullable().optional(),
   vatAmount: z.number().nullable().optional(),
   currency: z.string().nullable().default('ILS'),

@@ -4,6 +4,7 @@
  * Pipeline: Telegram → Cloud Storage → LLM Vision → Sheets → ACK
  */
 
+import { verifyCharge } from './rav-kav-charge';
 import type {
   TaskPayload,
   PipelineStep,
@@ -111,6 +112,7 @@ export async function processInvoice(payload: TaskPayload): Promise<ProcessingRe
     // Detect file type and process accordingly
     const isPDF = fileExtension.toLowerCase() === 'pdf';
     const isHEIC = ['heic', 'heif'].includes(fileExtension.toLowerCase());
+    let pdfTitle: string | undefined;
     let imageBuffers: Buffer[];
     let imageExtension: string;
     const originalFileExtension = fileExtension; // Store original extension for upload
@@ -121,6 +123,7 @@ export async function processInvoice(payload: TaskPayload): Promise<ProcessingRe
 
       // Check if encrypted
       const pdfInfo = await pdfService.getPDFInfo(buffer);
+      pdfTitle = pdfInfo.title;
 
       if (pdfInfo.isEncrypted) {
         log.warn('PDF is password-protected');
@@ -226,9 +229,14 @@ export async function processInvoice(payload: TaskPayload): Promise<ProcessingRe
     log.info('Step 3: Extracting with LLM Vision');
     await storeService.updateJobStep(chatId, messageId, currentStep);
 
-    const { extraction, usage } = isPDF
+    const { extraction: model, usage } = isPDF
       ? await llmService.extractInvoiceDataMulti(imageBuffers, imageExtension)
       : await llmService.extractInvoiceData(imageBuffers[0], imageExtension);
+    const extraction = await verifyCharge(
+      model,
+      isPDF && imageBuffers.length === 1 ? buffer : undefined,
+      pdfTitle
+    );
     const status = llmService.needsReview(extraction) ? 'needs_review' : 'processed';
 
     log.info(
@@ -582,6 +590,7 @@ export async function handleDuplicateDecision(
       vendor_name: job.vendorName || null,
       invoice_number: jobWithExtraction.invoiceNumber || null,
       invoice_date: job.invoiceDate || null,
+      chargeVerified: job.chargeVerified,
       subtotal: job.subtotal ?? null,
       total_amount: job.totalAmount ?? null,
       currency: jobWithExtraction.currency || null,

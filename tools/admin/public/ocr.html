@@ -168,7 +168,7 @@
         clip-path: polygon(0 0, 70% 0, 100% 24%, 100% 100%, 0 100%);
       }
       .doc-thumb.pdf { color: var(--danger); }
-      img.doc-thumb { clip-path: none; object-fit: cover; }
+      canvas.doc-thumb { clip-path: none; object-fit: cover; }
       #file {
         position: absolute;
         inset: 0;
@@ -233,6 +233,32 @@
         font-variant-numeric: tabular-nums;
         font-size: 14px;
       }
+      #modes {
+        display: flex;
+        padding: 4px;
+        margin-top: 16px;
+        border-radius: 10px;
+        background: var(--bg-secondary);
+      }
+      #modes button {
+        flex: 1;
+        padding: 8px 4px;
+        font: inherit;
+        font-weight: 600;
+        color: var(--text-secondary);
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: 7px;
+        cursor: pointer;
+      }
+      #modes button[aria-pressed="true"] {
+        color: var(--text-primary);
+        background: var(--bg-card);
+        border-color: var(--border);
+        box-shadow: 0 1px 3px #0001;
+      }
+      #fields del { color: var(--text-secondary); font-weight: 400; }
+      #fields .changed { color: color-mix(in srgb, var(--success) 65%, var(--text-primary)); }
       .metrics {
         display: flex;
         flex-wrap: wrap;
@@ -342,6 +368,10 @@
             <div class="skeleton skeleton-detail"></div>
           </div>
           <div id="results" hidden>
+            <div id="modes" role="group" aria-label="Extraction view">
+              <button type="button" id="model-only" aria-pressed="false">Model only</button>
+              <button type="button" id="with-worker" aria-pressed="true">Model + Worker</button>
+            </div>
             <dl class="metrics">
               <div><dt>Pages</dt><dd id="pages"></dd></div>
               <div><dt>Tokens</dt><dd id="tokens"></dd></div>

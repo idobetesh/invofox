@@ -331,10 +331,11 @@ async function testNavigation() {
           await page.emulateMedia({ reducedMotion: 'no-preference' });
           await page.setInputFiles('#file', {
             name: 'test.png',
-            mimeType: 'image/png',
-            buffer: Buffer.from('fake'),
+            mimeType: 'text/html',
+            buffer: Buffer.from('<h1>invalid image</h1>'),
           });
           assert(await page.isEnabled('#run'));
+          assert.equal(await page.innerText('#documents span.doc-thumb'), 'PNG');
           assert(await icon.isHidden());
           assert.equal(await hint(), 'none');
           const preview = {
@@ -354,6 +355,8 @@ async function testNavigation() {
               currency: 'ILS',
             },
           };
+          preview.modelExtraction = { ...preview.extraction, subtotal: 200, total_amount: 230.51 };
+          preview.extraction.chargeVerified = true;
           assert.equal(await page.locator('#documents button').count(), 1);
           const requests = [];
           const response = Promise.withResolvers();
@@ -376,13 +379,25 @@ async function testNavigation() {
           assert(await page.isHidden('#summary'));
           assert.equal(await page.innerText('#tokens'), '27,320');
           assert.equal(await page.innerText('#cost'), '$0.004143');
-          assert.equal(await page.innerText('.total dd'), '200.00 ILS');
+          assert.equal(await page.getAttribute('#with-worker', 'aria-pressed'), 'true');
+          assert.equal(await page.innerText('.total del'), '230.51 ILS');
+          assert.equal(await page.innerText('.total bdi'), '200.00 ILS');
+          assert.equal(await page.locator('#fields del').count(), 2);
           await shot('ocr-results');
           await page.click('#json summary');
           assert.deepEqual(JSON.parse(await page.innerText('#output')), preview.extraction);
+          await page.click('#model-only');
+          assert(await page.isHidden('#decision'));
+          assert.equal(await page.innerText('.total dd'), '230.51 ILS');
+          assert.equal(await page.locator('#fields del').count(), 0);
+          assert.deepEqual(JSON.parse(await page.innerText('#output')), preview.modelExtraction);
+          await page.click('#with-worker');
+          assert.equal(requests.length, 1);
+          assert.equal(await page.innerText('.total bdi'), '200.00 ILS');
           await page.setViewportSize({ width: 375, height: 820 });
           await fits('OCR result');
           await page.setViewportSize({ width: 1440, height: 900 });
+          await page.click('#model-only');
           preview.decision = 'Needs review';
           preview.extraction.vat_amount = 0;
           await page.click('#run');
@@ -390,6 +405,7 @@ async function testNavigation() {
           assert((await page.innerText('#fields')).includes('0.00 ILS'));
           preview.decision = 'Rejected';
           preview.extraction = { is_invoice: false, rejection_reason: '<sample>' };
+          preview.modelExtraction = preview.extraction;
           await page.click('#run');
           await page.waitForSelector('#decision[data-state="Rejected"]');
           assert((await page.innerText('#fields')).includes('<sample>'));
@@ -403,9 +419,9 @@ async function testNavigation() {
             transfer.items.add(
               new File(['demo'], 'Simplebooking.pdf', { type: 'application/pdf' })
             );
-            const png = atob(
-              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='
-            );
+            const sample = document.createElement('canvas');
+            sample.getContext('2d').fillRect(0, 0, sample.width, sample.height);
+            const png = atob(sample.toDataURL().split(',')[1]);
             transfer.items.add(
               new File([Uint8Array.from(png, (c) => c.charCodeAt(0))], 'receipt.png', {
                 type: 'image/png',
@@ -418,7 +434,7 @@ async function testNavigation() {
           const cards = page.locator('#documents button');
           assert.equal(await cards.count(), 2);
           assert.equal(await cards.first().getAttribute('aria-pressed'), 'true');
-          await page.waitForSelector('#documents img');
+          await page.waitForSelector('#documents canvas');
           await shot('ocr-files');
           await cards.last().click();
           assert.equal(requests.length, before);

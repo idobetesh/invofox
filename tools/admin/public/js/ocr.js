@@ -58,55 +58,94 @@ async function loadPrompt() {
   }
 }
 
-function showResult({ decision, pages, usage, extraction }) {
-  el('decision').dataset.state = decision;
-  el('decision').textContent = 'Worker · ' + decision;
-  el('pages').textContent = pages;
-  el('tokens').textContent = usage.totalTokens.toLocaleString('en-US');
-  el('cost').textContent = '$' + usage.costUSD.toFixed(6);
+let currentResult;
 
-  const money = (amount) =>
-    amount == null
-      ? null
-      : [
-          amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 }),
-          extraction.currency,
-        ]
-          .filter(Boolean)
-          .join(' ');
-  const fields = [
-    ['Reason', extraction.rejection_reason],
-    ['Vendor', extraction.vendor_name],
-    ['Invoice number', extraction.invoice_number],
-    ['Invoice date', extraction.invoice_date],
-    ['Category', extraction.category],
-    [
-      'Confidence',
-      extraction.confidence == null ? null : Math.round(extraction.confidence * 100) + '%',
-    ],
-    ['Subtotal', money(extraction.subtotal)],
-    ['VAT', money(extraction.vat_amount)],
-    ['Total', money(extraction.total_amount)],
-  ];
-  for (const [label, value] of fields) {
-    if (!value && (label === 'Reason' || !extraction.is_invoice)) continue;
-    const row = document.createElement('div');
-    if (label === 'Total') row.className = 'total';
-    const key = document.createElement('dt');
-    key.textContent = label;
-    const field = document.createElement('dd');
-    field.dir = 'auto';
-    field.textContent = value ?? '—';
-    row.append(key, field);
-    el('fields').append(row);
-  }
-  el('output').textContent = JSON.stringify(extraction, null, 2);
+function showResult(result) {
+  currentResult = result;
+  el('pages').textContent = result.pages;
+  el('tokens').textContent = result.usage.totalTokens.toLocaleString('en-US');
+  el('cost').textContent = '$' + result.usage.costUSD.toFixed(6);
+  renderMode(true);
   el('summary').hidden = true;
   el('results').hidden = false;
   el('decision').hidden = false;
 }
 
+function formatFields(data) {
+  const text = (value) =>
+    value == null ? null : typeof value === 'object' ? JSON.stringify(value) : String(value);
+  const money = (amount) => {
+    if (typeof amount !== 'number') return text(amount);
+    const formatted = amount.toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 6,
+    });
+    return [formatted, text(data.currency)].filter(Boolean).join(' ');
+  };
+  return {
+    Reason: text(data.rejection_reason),
+    Vendor: text(data.vendor_name),
+    'Invoice number': text(data.invoice_number),
+    'Invoice date': text(data.invoice_date),
+    Category: text(data.category),
+    Confidence:
+      typeof data.confidence === 'number'
+        ? Math.round(data.confidence * 100) + '%'
+        : text(data.confidence),
+    Subtotal: money(data.subtotal),
+    VAT: money(data.vat_amount),
+    Total: money(data.total_amount),
+  };
+}
+
+function renderMode(worker) {
+  if (!currentResult) return;
+  const { decision, extraction, modelExtraction } = currentResult;
+  const data = worker ? extraction : modelExtraction;
+  el('with-worker').setAttribute('aria-pressed', String(worker));
+  el('model-only').setAttribute('aria-pressed', String(!worker));
+  el('decision').hidden = !worker;
+  el('decision').dataset.state = worker ? decision : '';
+  el('decision').textContent = worker ? 'Worker · ' + decision : '';
+  el('fields').replaceChildren();
+  const originalFields = formatFields(modelExtraction);
+  const fields = formatFields(data);
+  if (worker && extraction.chargeVerified !== undefined) {
+    fields['Charge check'] = extraction.chargeVerified
+      ? 'Matched PDF charge and top-up'
+      : 'Could not verify from document';
+  }
+  for (const [label, value] of Object.entries(fields)) {
+    const before = originalFields[label];
+    const changed = worker && Object.hasOwn(originalFields, label) && before !== value;
+    if (!changed && !value && (label === 'Reason' || !data.is_invoice)) continue;
+    const row = document.createElement('div');
+    if (label === 'Total') row.className = 'total';
+    const key = document.createElement('dt');
+    key.textContent = label;
+    const field = document.createElement('dd');
+    if (changed) {
+      const previous = document.createElement('del');
+      previous.dir = 'auto';
+      previous.textContent = before ?? '—';
+      field.append(previous, ' → ');
+      field.className = 'changed';
+    }
+    const final = document.createElement('bdi');
+    final.textContent = value ?? '—';
+    field.append(final);
+    row.append(key, field);
+    el('fields').append(row);
+  }
+  el('output').textContent = JSON.stringify(data, null, 2);
+}
+
+el('model-only').onclick = () => renderMode(false);
+el('with-worker').onclick = () => renderMode(true);
+
 function clearResult() {
+  currentResult = undefined;
+
   el('results').hidden = true;
   el('decision').hidden = true;
   el('decision').textContent = '';
@@ -132,8 +171,27 @@ let selectedIndex = 0;
 
 function clearCards() {
   selectedIndex = 0;
-  for (const image of el('documents').querySelectorAll('img')) URL.revokeObjectURL(image.src);
   el('documents').replaceChildren();
+}
+
+async function renderThumbnail(file, icon) {
+  // Only paint decoded pixels. Never assign uploaded content to a URL.
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file, { resizeWidth: 84, resizeHeight: 104 });
+    if (!icon.isConnected) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = 84;
+    canvas.height = 104;
+    canvas.className = 'doc-thumb';
+    canvas.setAttribute('aria-hidden', 'true');
+    canvas.getContext('2d').drawImage(bitmap, 0, 0);
+    icon.replaceWith(canvas);
+  } catch {
+    // Keep the file icon for unsupported or invalid images.
+  } finally {
+    bitmap?.close();
+  }
 }
 
 function documentCard(file, index) {
@@ -144,18 +202,10 @@ function documentCard(file, index) {
   icon.className = format === 'PDF' ? 'doc-thumb pdf' : 'doc-thumb';
   icon.textContent = format;
   icon.setAttribute('aria-hidden', 'true');
+  button.append(icon);
   if (['PNG', 'JPG', 'JPEG', 'WEBP'].includes(format)) {
-    const image = document.createElement('img');
-    image.className = 'doc-thumb';
-    image.alt = '';
-    image.loading = 'lazy';
-    image.onerror = () => {
-      URL.revokeObjectURL(image.src);
-      image.replaceWith(icon);
-    };
-    image.src = URL.createObjectURL(file);
-    button.append(image);
-  } else button.append(icon);
+    renderThumbnail(file, icon);
+  }
   const info = document.createElement('span');
   const name = document.createElement('bdi');
   name.textContent = file.name;
